@@ -155,6 +155,52 @@ function buildVoiceMsg(zone, lang) {
   return VOICE_ALERTS[key] || VOICE_ALERTS.DEFAULT;
 }
 
+let lastNominatimRequestAt = 0;
+
+async function parseExternalJson(response, serviceName) {
+  const contentType = response.headers.get('content-type') || 'unknown content type';
+  const body = await response.text();
+
+  if (!response.ok) {
+    throw new Error(`${serviceName} returned HTTP ${response.status}.`);
+  }
+
+  try {
+    return JSON.parse(body);
+  } catch {
+    throw new Error(
+      `${serviceName} returned a non-JSON response (HTTP ${response.status}, ${contentType}).`
+    );
+  }
+}
+
+async function searchNominatim(query) {
+  const delay = Math.max(0, 1000 - (Date.now() - lastNominatimRequestAt));
+  if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+  lastNominatimRequestAt = Date.now();
+
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&viewbox=73.3,16.5,74.2,15.6&q=${encodeURIComponent(query)}`;
+  const response = await fetch(url, {
+    headers: {
+      Accept: 'application/json',
+      'User-Agent': 'CHETNA Safety App/1.0 (location search)',
+    },
+  });
+  const places = await parseExternalJson(response, 'OpenStreetMap location search');
+  if (!Array.isArray(places)) {
+    throw new Error('OpenStreetMap location search returned an invalid response.');
+  }
+
+  return places
+    .filter((place) => Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lon)))
+    .map((place) => ({
+      display_name: place.display_name,
+      lat: Number(place.lat),
+      lon: Number(place.lon),
+      name: place.name || place.display_name.split(',')[0],
+    }));
+}
+
 // ─────────────────────────────────────────────
 //  MAIN SCREEN
 // ─────────────────────────────────────────────
@@ -168,6 +214,7 @@ export default function AINavigatorScreen({ route, navigation }) {
   const locationWatcher = useRef(null);
   const alertedZones = useRef(new Set());
   const startNavRef = useRef(null);
+  const searchRequestId = useRef(0);
 
   const [currentLocation, setCurrentLocation] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -278,30 +325,66 @@ export default function AINavigatorScreen({ route, navigation }) {
     setZonesError(true);
   };
 
-  const handleSearch = async () => {
-    if (!searchQuery.trim()) return;
+  const handleSearch = async (allowFallback = false) => {
+    const query = searchQuery.trim();
+    if (!query) return;
+
+    const requestId = ++searchRequestId.current;
     setIsSearching(true);
     try {
-      // 🎯 Photon Search: Much smarter fuzzy search that finds small villages like Andurle
-      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(searchQuery)}&limit=10&lat=${currentLocation?.latitude || 16.0}&lon=${currentLocation?.longitude || 73.6}&bbox=73.3,15.6,74.2,16.5`;
+      let photonResults = [];
+      let photonError;
+      try {
+        const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=10&lat=${currentLocation?.latitude || 16.0}&lon=${currentLocation?.longitude || 73.6}&bbox=73.3,15.6,74.2,16.5`;
+        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+        const data = await parseExternalJson(response, 'Photon location search');
+        if (!Array.isArray(data.features)) {
+          throw new Error('Photon location search returned an invalid response.');
+        }
 
-      const response = await fetch(url);
-      const data = await response.json();
+        photonResults = data.features.map((feature) => ({
+          display_name: `${feature.properties.name || ''} ${feature.properties.city || feature.properties.district || ''} ${feature.properties.state || ''}`.trim(),
+          lat: feature.geometry.coordinates[1],
+          lon: feature.geometry.coordinates[0],
+          name: feature.properties.name || 'Unknown',
+        })).filter((place) => place.display_name.length > 0);
+        if (photonResults.length === 0) {
+          photonError = new Error('Photon found no matching locations.');
+        }
+      } catch (error) {
+        photonError = error;
+      }
 
-      // Convert Photon GeoJSON to the format the app expects
-      const formatted = data.features.map(f => ({
-        display_name: `${f.properties.name || ''} ${f.properties.city || f.properties.district || ''} ${f.properties.state || ''}`.trim(),
-        lat: f.geometry.coordinates[1],
-        lon: f.geometry.coordinates[0],
-        name: f.properties.name || 'Unknown'
-      })).filter(item => item.display_name.length > 0);
+      if (requestId !== searchRequestId.current) return;
+      if (photonResults.length > 0) {
+        setSearchResults(photonResults);
+        return;
+      }
 
-      setSearchResults(formatted);
-    } catch (e) {
-      console.error('Search error:', e);
-      Alert.alert('Search Error', 'Could not search right now.');
+      if (!allowFallback) {
+        setSearchResults([]);
+        console.warn('[LocationSearch] Photon unavailable; submit the search to try OpenStreetMap.', photonError.message);
+        return;
+      }
+
+      try {
+        const results = await searchNominatim(query);
+        if (requestId !== searchRequestId.current) return;
+        setSearchResults(results);
+        if (results.length === 0) {
+          Alert.alert('No locations found', 'Try another place name or add the district/state.');
+        }
+      } catch (fallbackError) {
+        if (requestId !== searchRequestId.current) return;
+        console.error('[LocationSearch] Geocoding failed:', fallbackError);
+        Alert.alert(
+          'Search Error',
+          `${fallbackError.message} Photon: ${photonError.message}`
+        );
+      }
+    } finally {
+      if (requestId === searchRequestId.current) setIsSearching(false);
     }
-    setIsSearching(false);
   };
 
   const selectDestination = async (place, currentCoords) => {
@@ -321,7 +404,7 @@ export default function AINavigatorScreen({ route, navigation }) {
     try {
       const url = `https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${dest.longitude},${dest.latitude}?overview=full&geometries=geojson&alternatives=3`;
       const res = await fetch(url);
-      const data = await res.json();
+      const data = await parseExternalJson(res, 'OpenStreetMap route service');
 
       if (data.routes && data.routes.length > 0) {
         let safestIndex = 0;
@@ -353,8 +436,12 @@ export default function AINavigatorScreen({ route, navigation }) {
         updateRouteInfo(processed[safestIndex]);
         mapRef.current?.fitToCoordinates([origin, dest], { edgePadding: { top: 120, right: 40, bottom: 220, left: 40 }, animated: true });
       }
-    } catch (e) { console.warn('Route fetch error'); }
-    setIsLoadingRoute(false);
+    } catch (e) {
+      console.warn('Route fetch error:', e.message || e);
+      Alert.alert('Route Error', e.message || 'Could not calculate a route.');
+    } finally {
+      setIsLoadingRoute(false);
+    }
   };
 
   const updateRouteInfo = (route) => {
@@ -525,8 +612,23 @@ export default function AINavigatorScreen({ route, navigation }) {
           {!isNavigating && (
             <View style={styles.searchContainer}>
               <View style={styles.searchBar}>
-                {isSearching ? <ActivityIndicator color="#888" size="small" /> : <Search color="#888" size={18} />}
-                <TextInput style={styles.searchInput} placeholder={t('search_dest')} placeholderTextColor="#888" value={searchQuery} onChangeText={(txt) => { setSearchQuery(txt); if (destination) setDestination(null); }} />
+                <TouchableOpacity onPress={() => handleSearch(true)} disabled={isSearching}>
+                  {isSearching ? <ActivityIndicator color="#888" size="small" /> : <Search color="#888" size={18} />}
+                </TouchableOpacity>
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder={t('search_dest')}
+                  placeholderTextColor="#888"
+                  value={searchQuery}
+                  returnKeyType="search"
+                  onSubmitEditing={() => handleSearch(true)}
+                  onChangeText={(txt) => {
+                    searchRequestId.current++;
+                    setIsSearching(false);
+                    setSearchQuery(txt);
+                    if (destination) setDestination(null);
+                  }}
+                />
                 {searchQuery.length > 0 && <TouchableOpacity onPress={() => { setSearchQuery(''); setSearchResults([]); setDestination(null); setFilteredDangers([]); }}><X color="#888" size={18} /></TouchableOpacity>}
               </View>
             </View>
@@ -538,6 +640,7 @@ export default function AINavigatorScreen({ route, navigation }) {
                   <TouchableOpacity key={i} style={styles.resultItem} onPress={() => selectDestination(p)}><MapPin color="#4FC3F7" size={14} /><Text style={styles.resultText} numberOfLines={2}>{p.display_name}</Text></TouchableOpacity>
                 ))}
               </ScrollView>
+              <Text style={styles.searchAttribution}>Search data © OpenStreetMap contributors</Text>
             </View>
           )}
           {zonesError && (
@@ -605,6 +708,7 @@ const styles = StyleSheet.create({
   zonesWarnText: { color: '#FFF', fontSize: 12, fontWeight: 'bold', flex: 1 },
   resultItem: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
   resultText: { flex: 1, fontSize: 13, color: '#333' },
+  searchAttribution: { color: '#666', fontSize: 10, paddingHorizontal: 10, paddingVertical: 5 },
   alertBanner: { position: 'absolute', top: 160, left: 15, right: 15, zIndex: 20, borderRadius: 16, overflow: 'hidden' },
   alertBannerInner: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
   alertBannerText: { flex: 1 },

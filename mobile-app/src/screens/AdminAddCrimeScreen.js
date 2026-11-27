@@ -59,6 +59,7 @@ const AdminAddCrimeScreen = ({ navigation }) => {
   const [description, setDescription] = useState('');
   const [startTime, setStartTime] = useState('10:00 PM');
   const [endTime, setEndTime] = useState('04:00 AM');
+  const [isActive, setIsActive] = useState(true);
   const [loading, setLoading] = useState(false);
   const [mapModalVisible, setMapModalVisible] = useState(false);
   const [activePoint, setActivePoint] = useState('START');
@@ -227,6 +228,7 @@ const AdminAddCrimeScreen = ({ navigation }) => {
         description,
         startTime,
         endTime,
+        isActive,
         radius: mode === 'ROAD' ? 1500 : 200
       });
 
@@ -537,6 +539,22 @@ const AdminAddCrimeScreen = ({ navigation }) => {
             />
           </View>
 
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Zone Status</Text>
+            <TouchableOpacity
+              style={[
+                styles.statusToggleBtn,
+                { backgroundColor: isActive ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+                  borderColor: isActive ? '#10B981' : '#EF4444' }
+              ]}
+              onPress={() => setIsActive(!isActive)}
+            >
+              <Text style={[styles.statusToggleText, { color: isActive ? '#10B981' : '#EF4444' }]}>
+                {isActive ? '🟢 Active (Triggers Alerts)' : '🔴 Inactive (Disabled)'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           <TouchableOpacity
             style={[styles.submitBtn, loading && { opacity: 0.7 }]}
             onPress={handleAddZone}
@@ -737,6 +755,17 @@ const styles = StyleSheet.create({
   quickSuggChipActive: { backgroundColor: '#FFD700', borderColor: '#FFD700' },
   quickSuggText: { color: '#888', fontSize: 12, fontWeight: 'bold' },
   quickSuggTextActive: { color: '#000' },
+  statusToggleBtn: {
+    padding: 15,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    marginTop: 5,
+  },
+  statusToggleText: {
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
 });
 
 export default AdminAddCrimeScreen;
