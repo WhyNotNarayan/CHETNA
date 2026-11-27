@@ -68,6 +68,7 @@ TaskManager.defineTask(SAFETY_CHECK_TASK, async () => {
       const zoneLng = parseFloat(zone.longitude);
       const zoneRadius = parseFloat(zone.radius) || 100;
 
+      if (zone.isActive === false || zone.is_active === false) continue;
       if (!isTimeInRange(zone.start_time || zone.startTime, zone.end_time || zone.endTime)) continue;
 
       const dist = getDistance(latitude, longitude, zoneLat, zoneLng);

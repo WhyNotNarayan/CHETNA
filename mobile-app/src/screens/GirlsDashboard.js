@@ -8,6 +8,7 @@ import * as MediaLibrary from 'expo-media-library';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useSafetyMonitor } from '../hooks/useSafetyMonitor';
 import { useVolumeSOS } from '../hooks/useVolumeSOS';
+import { useBleSOS } from '../hooks/useBleSOS';
 import { AuthContext } from '../context/AuthContext';
 import { LanguageContext } from '../context/LanguageContext';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -84,6 +85,7 @@ export default function GirlsDashboard({ navigation }) {
   const { logout, userData, setUserData } = useContext(AuthContext);
   const { lang } = useContext(LanguageContext);
   const { isMicActive, voicePrompt } = useVolumeSOS(navigation, userData);
+  const { bleStatus, isBleConnected } = useBleSOS(navigation, userData);
   const [news, setNews] = useState([]);
   const [isSOSLoading, setIsSOSLoading] = useState(false);
 
@@ -377,6 +379,14 @@ export default function GirlsDashboard({ navigation }) {
         </TouchableOpacity>
       </View>
 
+      {/* 🔘 ESP32 BLE SOS BUTTON STATUS BADGE */}
+      <View style={[styles.bleBadge, { backgroundColor: isBleConnected ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)', borderColor: isBleConnected ? '#10B981' : '#EF4444' }]}>
+        <View style={[styles.bleDot, { backgroundColor: isBleConnected ? '#10B981' : '#EF4444' }]} />
+        <Text style={[styles.bleText, { color: isBleConnected ? '#10B981' : '#EF4444' }]}>
+          {isBleConnected ? '🟢 CHETNA SOS Button Connected' : `🔴 Physical Button: ${bleStatus}`}
+        </Text>
+      </View>
+
       {isMicActive && (
         <View style={styles.micBanner}>
           <LinearGradient colors={['#FF1744', '#FF6D00']} style={styles.micGradient} start={{x:0, y:0}} end={{x:1, y:0}}>
@@ -397,7 +407,10 @@ export default function GirlsDashboard({ navigation }) {
             <AlertTriangle color="#FFF" size={20} />
             <View style={styles.dangerTextContent}>
               <Text style={styles.dangerTitle}>{tr(lang, currentZone.name?.toUpperCase() || 'DANGER')}</Text>
-              <Text style={styles.dangerSubTitle}>{tr(lang, currentZone.warningMessage) || tr(lang, 'Entering High Risk Area')}</Text>
+              <Text style={styles.dangerSubTitle}>
+                {tr(lang, currentZone.description || currentZone.warningMessage || currentZone.crimeType) || tr(lang, 'Entering High Risk Area')}
+                {currentZone.caseCount ? ` • ${currentZone.caseCount} cases` : ''}
+              </Text>
             </View>
           </LinearGradient>
         </TouchableOpacity>
@@ -431,7 +444,9 @@ export default function GirlsDashboard({ navigation }) {
           <Shield color={currentZone ? "#ff4d4d" : "#4CAF50"} size={Math.min(width * 0.08, 32)} />
           <View style={styles.statusTextContainer}>
             <Text style={[styles.statusTitle, { fontSize: Math.min(width * 0.048, 18) }]}>{currentZone ? (lang === 'mr' ? 'धोक्याचा क्षेत्र' : lang === 'hi' ? 'खतरनाक क्षेत्र' : 'DANGER ZONE') : (lang === 'mr' ? 'तुम्ही सुरक्षित आहात' : lang === 'hi' ? 'आप सुरक्षित हैं' : 'YOU ARE SAFE')}</Text>
-            <Text style={[styles.statusSubtitle, { fontSize: Math.min(width * 0.037, 14) }]} numberOfLines={1}>{currentZone ? (lang === 'mr' ? `${currentZone.name} मध्ये प्रवेश` : lang === 'hi' ? `${currentZone.name} में प्रवेश` : `Entering ${currentZone.name}`) : (lang === 'mr' ? 'तुमच्या आजूबाजू तपासत आहे...' : lang === 'hi' ? 'आपके आसपास जाँच रही है...' : 'Scanning your surroundings...')}</Text>
+            <Text style={[styles.statusSubtitle, { fontSize: Math.min(width * 0.037, 14) }]} numberOfLines={1}>
+              {currentZone ? `${currentZone.name} — ${currentZone.description || currentZone.crimeType || 'High Risk'} (${currentZone.caseCount || 0} cases)` : (lang === 'mr' ? 'तुमच्या आजूबाजू तपासत आहे...' : lang === 'hi' ? 'आपके आसपास जाँच रही है...' : 'Scanning your surroundings...')}
+            </Text>
           </View>
         </View>
 
@@ -746,6 +761,28 @@ const styles = StyleSheet.create({
   dangerTextContent: { flex: 1 },
   dangerTitle: { color: '#FFF', fontSize: 14, fontWeight: '900' },
   dangerSubTitle: { color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: '600' },
+
+  // BLE Status Styles
+  bleBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    marginHorizontal: 20,
+    marginBottom: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  bleDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 8,
+  },
+  bleText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
 
   // AI Card Styles
   aiInsightCard: { marginBottom: 16, borderRadius: 20, overflow: 'hidden', elevation: 8 },
