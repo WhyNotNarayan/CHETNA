@@ -31,4 +31,17 @@ api.interceptors.request.use(
   }
 );
 
+// Response interceptor to handle invalid/expired tokens automatically
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    if (error.response && error.response.status === 401) {
+      console.log('🔒 API 401 Unauthorized — clearing invalid/expired token...');
+      await AsyncStorage.removeItem('userToken').catch(() => {});
+      await AsyncStorage.removeItem('userData').catch(() => {});
+    }
+    return Promise.reject(error);
+  }
+);
+
 export default api;
