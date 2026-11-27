@@ -113,7 +113,7 @@ const MapView = React.forwardRef(({ children, style, initialRegion, onPress, onL
 var map=L.map('map',{zoomControl:false,attributionControl:true}).setView([${lat},${lng}],${zoom});
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
   maxZoom:19,
-  attribution:'&copy; CHETNA Sindhudurg'
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
 }).addTo(map);
 
 map.whenReady(function(){

@@ -113,10 +113,48 @@ const getKey = (zone) => {
 };
 
 const getVoiceMessage = (zone, lang = 'en') => {
+  const customDetail = zone.description || zone.warningMessage || zone.crimeType;
+  const cases = zone.caseCount ? ` ${zone.caseCount} cases reported.` : '';
+  if (customDetail) {
+    if (lang === 'mr') return `सावधान! ${zone.name} मध्ये प्रवेश. ${customDetail}.${cases} सतर्क रहा.`;
+    if (lang === 'hi') return `सावधान! ${zone.name} में प्रवेश. ${customDetail}.${cases} सतर्क रहें।`;
+    return `Warning! Entering ${zone.name}. ${customDetail}.${cases} Stay alert.`;
+  }
   const key = getKey(zone);
   if (lang === 'mr') return VOICE_ALERTS_MR[key] || VOICE_ALERTS_MR.DEFAULT;
   if (lang === 'hi') return VOICE_ALERTS_HI[key] || VOICE_ALERTS_HI.DEFAULT;
   return VOICE_ALERTS[key] || VOICE_ALERTS.DEFAULT;
+};
+
+const getNotificationBody = (zone, lang = 'en') => {
+  const customDetail = zone.description || zone.warningMessage || zone.crimeType;
+  const cases = zone.caseCount ? ` • ${zone.caseCount} cases` : '';
+  if (customDetail) return `${customDetail}${cases}`;
+  if (lang === 'mr') return 'तुम्ही उच्च जोखीम भागात आहात. सतर्क रहा आणि सुरक्षित रहा.';
+  if (lang === 'hi') return 'आप उच्च जोखिम क्षेत्र में हैं। सतर्क रहें और सुरक्षित रहें.';
+  return 'You are in a high-risk area. Stay alert and stay safe.';
+};
+
+const speakSafe = async (text, lang) => {
+  try {
+    const isSpeaking = await Speech.isSpeakingAsync().catch(() => false);
+    if (isSpeaking) {
+      await Speech.stop().catch(() => {});
+    }
+    const voiceLang = getLangVoice(lang);
+    Speech.speak(text, {
+      language: voiceLang,
+      rate: 0.9,
+      pitch: 1.0,
+      onError: (err) => {
+        console.log('[Speech] Preferred voice failed, falling back to en-US:', err);
+        Speech.speak(text, { language: 'en-US', rate: 0.9, pitch: 1.0 });
+      }
+    });
+  } catch (e) {
+    console.log('[Speech] Error speaking:', e);
+    Speech.speak(text, { language: 'en-US', rate: 0.9, pitch: 1.0 }).catch(() => {});
+  }
 };
 
 function getDistance(lat1, lon1, lat2, lon2) {
@@ -167,8 +205,12 @@ export function useSafetyMonitor(guardianTimer = null) {
           riskLevel: z.risk_level,
           startTime: z.start_time || z.startTime,
           endTime: z.end_time || z.endTime,
+          description: z.description,
           warningMessage: z.warning_message || z.description,
-          type: z.type
+          caseCount: z.case_count || z.caseCount,
+          crimeType: z.crime_type || z.crimeType,
+          type: z.type,
+          isActive: z.is_active !== undefined ? (z.is_active !== false && z.is_active !== 0) : (z.isActive !== false && z.isActive !== 0)
         }));
         zonesRef.current = mapped;
       }
@@ -184,9 +226,12 @@ export function useSafetyMonitor(guardianTimer = null) {
           riskLevel: z.riskLevel,
           startTime: z.startTime,
           endTime: z.endTime,
+          description: z.description,
           warningMessage: z.warningMessage || z.description,
+          caseCount: z.caseCount,
+          crimeType: z.crimeType,
           type: z.type,
-          crimeType: z.crimeType
+          isActive: z.isActive !== false && z.isActive !== 0
         }));
         zonesRef.current = apiZones;
         await saveRedZones(apiZones);
@@ -203,6 +248,9 @@ export function useSafetyMonitor(guardianTimer = null) {
     let safeFound = null;
 
     for (const zone of zones) {
+      // Skip inactive zones
+      if (zone.isActive === false) continue;
+
       // Skip zones outside their active hours (e.g., night-only crime zones)
       if (!isTimeInRange(zone.startTime, zone.endTime)) continue;
 
@@ -211,43 +259,46 @@ export function useSafetyMonitor(guardianTimer = null) {
 
       if (dist <= radius + 100) {
         // Safe zones are tracked but must NEVER win over a danger zone
-        if (zone.type === 'SAFE_ZONE') {
+        const isActuallyDanger = (zone.caseCount && zone.caseCount > 0) || zone.crimeType || (zone.description && zone.description.trim().length > 0) || zone.type !== 'SAFE_ZONE';
+
+        if (zone.type === 'SAFE_ZONE' && !isActuallyDanger) {
           if (!safeFound) safeFound = zone;
           continue;
         }
 
         activeZoneFound = zone;
-
-        if (!warnedZones.current.has(zone.id)) {
-          warnedZones.current.add(zone.id);
-
-          const lang = langRef.current;
-          const msg = getVoiceMessage(zone, lang);
-
-          Speech.stop();
-          Speech.speak(msg, { language: getLangVoice(lang), rate: 0.9, pitch: 1.0 });
-
-          const titleFn = NOTIF_TITLE[lang] || NOTIF_TITLE.en;
-          await Notifications.scheduleNotificationAsync({
-            content: {
-              title: titleFn(zone.name),
-              body: msg,
-              data: { zoneId: zone.id },
-              sound: true,
-            },
-            trigger: null,
-          });
-
-          setTimeout(() => {
-            warnedZones.current.delete(zone.id);
-          }, 600000);
-        }
         break;
       }
     }
 
+    const currentZoneId = activeZoneFound ? activeZoneFound.id : null;
+    const prevZoneId = lastZoneId.current;
+
+    // Trigger alert ONLY when newly entering a zone and not yet warned during this visit
+    if (activeZoneFound && currentZoneId !== prevZoneId) {
+      if (!warnedZones.current.has(currentZoneId)) {
+        warnedZones.current.add(currentZoneId);
+
+        const lang = langRef.current;
+        const msg = getVoiceMessage(activeZoneFound, lang);
+        const bodyText = getNotificationBody(activeZoneFound, lang);
+
+        speakSafe(msg, lang);
+
+        const titleFn = NOTIF_TITLE[lang] || NOTIF_TITLE.en;
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: titleFn(activeZoneFound.name),
+            body: bodyText,
+            data: { zoneId: currentZoneId },
+            sound: true,
+          },
+          trigger: null,
+        });
+      }
+    }
+
     // Safe zone entry: announce POSITIVELY so detection is never silent
-    // (it just must not claim "danger" for a safe area).
     const safeId = safeFound ? safeFound.id : null;
     if (safeId) {
       if (!activeZoneFound && !warnedZones.current.has(safeId)) {
@@ -255,8 +306,7 @@ export function useSafetyMonitor(guardianTimer = null) {
         const lang = langRef.current;
         const safeMsg = lang === 'mr' ? VOICE_SAFE_MR : lang === 'hi' ? VOICE_SAFE_HI : VOICE_SAFE_EN;
 
-        Speech.stop();
-        Speech.speak(safeMsg, { language: getLangVoice(lang), rate: 0.9, pitch: 1.0 });
+        speakSafe(safeMsg, lang);
 
         const safeFn = NOTIF_SAFE_ZONE[lang] || NOTIF_SAFE_ZONE.en;
         const safeNotif = safeFn(safeFound.name);
@@ -264,8 +314,6 @@ export function useSafetyMonitor(guardianTimer = null) {
           content: { title: safeNotif.title, body: safeNotif.body, data: { zoneId: safeId, type: 'safe_zone_entry' }, sound: true },
           trigger: null,
         });
-
-        setTimeout(() => warnedZones.current.delete(safeId), 600000);
       }
       lastSafeId.current = safeId;
     } else if (lastSafeId.current) {
@@ -275,9 +323,6 @@ export function useSafetyMonitor(guardianTimer = null) {
     }
 
     // Exit detection: user was inside a zone but is now outside
-    const currentZoneId = activeZoneFound ? activeZoneFound.id : null;
-    const prevZoneId = lastZoneId.current;
-
     if (prevZoneId && !currentZoneId) {
       // User left the zone — send "area is safe" notification
       const exitedZone = zones.find(z => z.id === prevZoneId);
@@ -285,8 +330,7 @@ export function useSafetyMonitor(guardianTimer = null) {
         const lang = langRef.current;
         const exitMsg = lang === 'mr' ? VOICE_EXIT_MR : lang === 'hi' ? VOICE_EXIT_HI : VOICE_EXIT_EN;
 
-        Speech.stop();
-        Speech.speak(exitMsg, { language: getLangVoice(lang), rate: 0.9, pitch: 1.0 });
+        speakSafe(exitMsg, lang);
 
         const exitNotifFn = NOTIF_SAFE_EXIT[lang] || NOTIF_SAFE_EXIT.en;
         const exitNotif = exitNotifFn(exitedZone.name);
@@ -300,8 +344,7 @@ export function useSafetyMonitor(guardianTimer = null) {
           trigger: null,
         });
       }
-      // Re-arm immediately on EXIT — the old 10-minute cooldown left the
-      // monitor blind if you left and re-entered the same zone quickly.
+      // Re-arm immediately on EXIT — remove from warnedZones so re-entering triggers warning again
       warnedZones.current.delete(prevZoneId);
     }
     lastZoneId.current = currentZoneId;
