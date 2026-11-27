@@ -1,7 +1,11 @@
 require('dotenv').config();
-const { PrismaClient } = require('@prisma/client');
 
-// Use the standard, stable Prisma Client for local SQLite
+const databaseUrl = process.env.DATABASE_URL || '';
+const isSqlite = databaseUrl.startsWith('file:');
+const PrismaClient = isSqlite
+  ? require('../generated/sqlite-client').PrismaClient
+  : require('@prisma/client').PrismaClient;
+
 const prisma = new PrismaClient();
 
 module.exports = prisma;

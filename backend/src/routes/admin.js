@@ -8,6 +8,7 @@ const { protect, isAdmin } = require('../middleware/auth');
 // (also reachable from the Secret Cop map screen — requires a logged-in user).
 router.get('/red-zones', protect, adminController.getRedZones);
 router.post('/red-zones', protect, adminController.addRedZone);
+router.patch('/red-zones/:id', protect, adminController.updateRedZone);
 router.delete('/red-zones/:id', protect, adminController.deleteRedZone);
 
 // Used by Secret Cop dashboard (leaderboard / radar)

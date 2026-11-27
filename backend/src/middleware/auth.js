@@ -20,22 +20,27 @@ const protect = async (req, res, next) => {
       // Get token from header
       token = req.headers.authorization.split(' ')[1];
 
+      if (!token || token === 'null' || token === 'undefined' || token.trim() === '') {
+        return res.status(401).json({ success: false, message: 'Not authorized, invalid token' });
+      }
+
       // Verify token
       const decoded = jwt.verify(token, getJwtSecret());
 
-      // Get user from the token (excluding sensitive stuff if needed, but for now just ID and Role)
+      // Get user from token
       req.user = decoded;
 
-      next();
+      return next();
     } catch (error) {
+      if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
+        return res.status(401).json({ success: false, message: 'Not authorized, token invalid or expired' });
+      }
       console.error('Auth Middleware Error:', error);
-      res.status(401).json({ success: false, message: 'Not authorized, token failed' });
+      return res.status(401).json({ success: false, message: 'Not authorized, token failed' });
     }
   }
 
-  if (!token) {
-    res.status(401).json({ success: false, message: 'Not authorized, no token' });
-  }
+  return res.status(401).json({ success: false, message: 'Not authorized, no token' });
 };
 
 // Admin-only guard — must be used AFTER protect
