@@ -1,5 +1,4 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 // These are mocked "Official Truth" sources for Sindhudurg
 // In a real production, you'd replace this with a News API or RSS fetcher
