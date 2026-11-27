@@ -17,7 +17,7 @@ exports.addRedZone = async (req, res) => {
       destLatitude, destLongitude, 
       pathData,
       riskLevel, caseCount, crimeType, 
-      description, startTime, endTime, radius 
+      description, startTime, endTime, radius, isActive
     } = req.body;
 
     const redZone = await prisma.redZone.create({
@@ -34,7 +34,8 @@ exports.addRedZone = async (req, res) => {
         description,
         startTime,
         endTime,
-        radius: parseFloat(radius) || 500
+        radius: parseFloat(radius) || 500,
+        isActive: isActive !== undefined ? Boolean(isActive) : true
       }
     });
 
@@ -63,6 +64,34 @@ exports.deleteRedZone = async (req, res) => {
     res.json({ success: true, message: 'Deleted successfully' });
   } catch (error) {
     res.status(500).json({ success: false, error: 'Failed to delete' });
+  }
+};
+
+exports.updateRedZone = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isActive, name, radius, startTime, endTime, caseCount, crimeType, description } = req.body;
+    const updateData = {};
+    if (isActive !== undefined) updateData.isActive = Boolean(isActive);
+    if (name !== undefined) updateData.name = name;
+    if (radius !== undefined) updateData.radius = parseFloat(radius);
+    if (startTime !== undefined) updateData.startTime = startTime;
+    if (endTime !== undefined) updateData.endTime = endTime;
+    if (caseCount !== undefined) {
+      updateData.caseCount = parseInt(caseCount) || 0;
+      updateData.riskLevel = calculateRiskLevel(updateData.caseCount);
+    }
+    if (crimeType !== undefined) updateData.crimeType = crimeType;
+    if (description !== undefined) updateData.description = description;
+
+    const redZone = await prisma.redZone.update({
+      where: { id },
+      data: updateData
+    });
+    res.json({ success: true, redZone });
+  } catch (error) {
+    console.error('Update Red Zone Error:', error);
+    res.status(500).json({ success: false, error: 'Failed to update red zone' });
   }
 };
 
