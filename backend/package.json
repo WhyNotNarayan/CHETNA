@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node src/index.js",
+    "build": "prisma generate --schema prisma/schema.prisma && prisma db push --schema prisma/schema.prisma",
+    "dev": "npm run db:generate:sqlite && node src/index.js",
+    "db:generate:sqlite": "prisma generate --schema prisma/schema.sqlite.prisma",
     "test": "node test_alert.js"
   },
   "keywords": [],
