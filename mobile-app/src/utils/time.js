@@ -8,33 +8,32 @@ export const parseTimeString = (timeStr) => {
   if (!trimmed) return null;
 
   try {
-    // 12H format: "10:30 PM" / "4:05 AM" / "10 PM"
-    const parts = trimmed.split(/\s+/);
-    if (parts.length === 2) {
-      const [timePart, periodRaw] = parts;
-      const period = periodRaw.toUpperCase();
-      if (period === 'AM' || period === 'PM') {
-        const nums = timePart.split(':');
-        let hours = parseInt(nums[0], 10);
-        const minutes = nums[1] ? parseInt(nums[1], 10) : 0;
-        if (isNaN(hours) || isNaN(minutes)) return null;
-        if (period === 'PM' && hours !== 12) hours += 12;
-        if (period === 'AM' && hours === 12) hours = 0;
-        if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
-        return { hours, minutes };
+    // 12H format with optional space: "7:00 PM", "7:00PM", "7 PM", "7PM", "07:00 AM"
+    const match12 = trimmed.match(/^(\d{1,2})(?::(\d{1,2}))?\s*(AM|PM)$/i);
+    if (match12) {
+      let hours = parseInt(match12[1], 10);
+      const minutes = match12[2] ? parseInt(match12[2], 10) : 0;
+      const period = match12[3].toUpperCase();
+
+      if (isNaN(hours) || isNaN(minutes) || hours < 1 || hours > 12 || minutes < 0 || minutes > 59) {
+        return null;
       }
+
+      if (period === 'PM' && hours !== 12) hours += 12;
+      if (period === 'AM' && hours === 12) hours = 0;
+      return { hours, minutes };
     }
 
-    // 24H format: "18:00", "06:30", "18"
-    const timeOnly = parts[0];
-    const nums = timeOnly.split(':');
-    if (nums.length >= 1 && nums.length <= 2) {
-      const hours = parseInt(nums[0], 10);
-      const minutes = nums[1] !== undefined ? parseInt(nums[1], 10) : 0;
+    // 24H format: "19:00", "07:00", "19"
+    const match24 = trimmed.match(/^(\d{1,2})(?::(\d{1,2}))?$/);
+    if (match24) {
+      const hours = parseInt(match24[1], 10);
+      const minutes = match24[2] ? parseInt(match24[2], 10) : 0;
       if (!isNaN(hours) && !isNaN(minutes) && hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
         return { hours, minutes };
       }
     }
+
     return null;
   } catch (e) {
     return null;
