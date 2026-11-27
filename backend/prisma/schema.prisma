@@ -93,6 +93,7 @@ model RedZone {
   riskLevel   Int      @default(1)   // Calculated on backend
   description String?
   isVerified  Boolean  @default(true) // False if suggested by user but not approved by admin
+  isActive    Boolean  @default(true) // Whether zone is active for alerts
   createdAt   DateTime @default(now())
   guardianSessions GuardianTimerSession[]
 }
