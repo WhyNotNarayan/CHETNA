@@ -3,6 +3,7 @@ node_modules
 .env
 
 /generated/prisma
+/src/generated
 *.db
 *.db-journal
 uploads/
