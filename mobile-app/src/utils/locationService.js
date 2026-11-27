@@ -141,6 +141,7 @@ const checkZonesInBackground = async (latitude, longitude) => {
       const zLng = parseFloat(zone.longitude);
       const zRadius = parseFloat(zone.radius) || 500;
 
+      if (zone.isActive === false || zone.is_active === false) continue;
       if (!isTimeInRange(zone.start_time || zone.startTime, zone.end_time || zone.endTime)) continue;
 
       const dist = calculateDistance(latitude, longitude, zLat, zLng);
