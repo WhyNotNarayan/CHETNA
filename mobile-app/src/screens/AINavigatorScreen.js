@@ -248,12 +248,18 @@ export default function AINavigatorScreen({ route, navigation }) {
 
   const handleRescueSetup = async (targetCoords, currentCoords) => {
     setIsRescue(true);
+    let origin = route.params?.copCoords || currentCoords;
+    if (!origin || !origin.latitude) {
+      const freshLoc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).catch(() => null);
+      if (freshLoc) origin = sanitizeCoords(freshLoc.coords.latitude, freshLoc.coords.longitude);
+    }
+
     const dest = {
       latitude: targetCoords.latitude,
       longitude: targetCoords.longitude,
       name: `RESCUE: ${targetCoords.name}`
     };
-    await selectDestination(dest, currentCoords);
+    await selectDestination(dest, origin);
     // Auto-start for rescue. MUST call through the ref — the closure captured
     // here still had destination=null (state not committed yet), so the old
     // `startNavigation()` no-op'd and rescue missions never announced/voiced.
@@ -576,8 +582,22 @@ export default function AINavigatorScreen({ route, navigation }) {
         ))}
 
         {destination && (
-          <Marker coordinate={destination} title={destination.name} zIndex={120}>
-            <View style={styles.destMarker}><MapPin color="#FFF" size={20} fill="#FFF" /></View>
+          <Marker coordinate={destination} title={destination.name} icon={isRescue ? '👧' : null} zIndex={120}>
+            {isRescue ? (
+              <View style={styles.girlAvatarMarker}>
+                <Text style={styles.avatarEmoji}>👧</Text>
+              </View>
+            ) : (
+              <View style={styles.destMarker}><MapPin color="#FFF" size={20} fill="#FFF" /></View>
+            )}
+          </Marker>
+        )}
+
+        {isRescue && currentLocation && (
+          <Marker coordinate={currentLocation} title="Secret Cop (You)" icon="👮‍♂️" zIndex={130}>
+            <View style={styles.copAvatarMarker}>
+              <Text style={styles.avatarEmoji}>👮‍♂️</Text>
+            </View>
           </Marker>
         )}
 
@@ -728,6 +748,39 @@ const styles = StyleSheet.create({
   stopBtn: { borderRadius: 18, overflow: 'hidden', marginBottom: 14 },
   startBtnGrad: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12, padding: 18 },
   startBtnText: { color: '#FFF', fontSize: 16, fontWeight: 'bold', letterSpacing: 1 },
+  girlAvatarMarker: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FF1744',
+    borderWidth: 3,
+    borderColor: '#FFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+  },
+  copAvatarMarker: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#3B82F6',
+    borderWidth: 3,
+    borderColor: '#FFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+  },
+  avatarEmoji: {
+    fontSize: 22,
+  },
   destMarker: { backgroundColor: '#1E90FF', padding: 8, borderRadius: 20 },
   zoneMarker: { width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
   zoneMarkerText: { fontSize: 16 },
