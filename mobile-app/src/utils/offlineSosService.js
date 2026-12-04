@@ -1,5 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as SMS from 'expo-sms';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './api';
 import { isOnline, onConnectivityChange } from './networkService';
@@ -37,13 +38,53 @@ export const generateClientUuid = () => {
   return Crypto.randomUUID();
 };
 
+// ── Cellular SMS Fallback (Offline Only) ───────────────────
+
+export const sendOfflineCellularSms = async (latitude, longitude, victimName = 'Someone') => {
+  try {
+    const isAvailable = await SMS.isAvailableAsync();
+    if (!isAvailable) {
+      console.log('[OfflineSOS] Cellular SMS is not available on this device.');
+      return false;
+    }
+
+    let contactPhones = [];
+    try {
+      const storedContactsStr = await AsyncStorage.getItem('emergency_contacts_local');
+      if (storedContactsStr) {
+        const stored = JSON.parse(storedContactsStr);
+        contactPhones = stored.map(c => c.phone).filter(Boolean);
+      }
+    } catch (e) {}
+
+    if (!contactPhones || contactPhones.length === 0) {
+      console.log('[OfflineSOS] No local emergency contacts found for SMS fallback.');
+      return false;
+    }
+
+    const mapUrl = `https://maps.google.com/?q=${latitude},${longitude}`;
+    const smsMessage = `🚨 EMERGENCY SOS! Chetna alert from ${victimName}. Live Location: ${mapUrl}. Tap link immediately!`;
+
+    const { result } = await SMS.sendSMSAsync(
+      contactPhones,
+      smsMessage
+    );
+
+    console.log('[OfflineSOS] Cellular SMS fallback dispatch result:', result);
+    return true;
+  } catch (err) {
+    console.warn('[OfflineSOS] Cellular SMS fallback error:', err.message || err);
+    return false;
+  }
+};
+
 // ── Save SOS offline ──────────────────────────────────────
 
 /**
  * Save an SOS alert locally when the server is unreachable.
  * Returns the client-generated UUID.
  */
-export const saveSosOffline = async ({ userId, latitude, longitude, voiceTrigger = false }) => {
+export const saveSosOffline = async ({ userId, latitude, longitude, voiceTrigger = false, victimName = 'Someone' }) => {
   const id = generateClientUuid();
   await saveSosAlert({
     id,
@@ -57,6 +98,10 @@ export const saveSosOffline = async ({ userId, latitude, longitude, voiceTrigger
     createdAt: new Date().toISOString()
   });
   console.log(`[OfflineSOS] SOS saved locally with id: ${id}`);
+
+  // Trigger Cellular SMS Fallback ONLY when offline!
+  sendOfflineCellularSms(latitude, longitude, victimName).catch(e => console.log('[OfflineSOS] SMS Fallback Error:', e));
+
   notifyStatus(id, 'pending');
   return id;
 };
