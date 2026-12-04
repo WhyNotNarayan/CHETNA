@@ -31,10 +31,17 @@ function processChildren(children) {
 
     try {
       if (type === 'Marker' && p.coordinate) {
+        let iconSymbol = p.icon || null;
+        if (!iconSymbol && p.title) {
+          if (p.title.includes('Girl') || p.title.includes('Victim') || p.title.includes('RESCUE')) iconSymbol = '👧';
+          if (p.title.includes('Cop') || p.title.includes('Helper') || p.title.includes('You')) iconSymbol = '👮‍♂️';
+        }
+
         markers.push({
           lat: p.coordinate.latitude,
           lng: p.coordinate.longitude,
-          title: p.title || ''
+          title: p.title || '',
+          icon: iconSymbol
         });
       }
 
@@ -151,10 +158,21 @@ map.whenReady(function(){
     }).addTo(map);
   });
 
-  // Markers (standard Leaflet markers with popups)
+  // Markers (custom L.divIcon avatar badges or standard Leaflet markers)
   ${JSON.stringify(markers)}.forEach(function(m){
     if(m.lat&&m.lng){
-      L.marker([m.lat,m.lng]).addTo(map).bindPopup(m.title||'Location');
+      if (m.icon) {
+        var bgColor = (m.icon === '👧' || m.icon.indexOf('👧') >= 0) ? '#FF1744' : '#3B82F6';
+        var customIcon = L.divIcon({
+          html: '<div style="background:' + bgColor + ';color:#fff;width:42px;height:42px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 4px 10px rgba(0,0,0,0.5)">' + m.icon + '</div>',
+          className: 'custom-avatar-marker',
+          iconSize: [42, 42],
+          iconAnchor: [21, 21]
+        });
+        L.marker([m.lat,m.lng], {icon: customIcon}).addTo(map).bindPopup(m.title||'Location');
+      } else {
+        L.marker([m.lat,m.lng]).addTo(map).bindPopup(m.title||'Location');
+      }
     }
   });
 });
