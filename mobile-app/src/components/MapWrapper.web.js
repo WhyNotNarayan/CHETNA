@@ -20,10 +20,17 @@ const MapView = ({ children, style, initialRegion }) => {
 
         // Marker detection
         if (child.props.coordinate) {
+          let iconSymbol = child.props.icon || null;
+          if (!iconSymbol && child.props.title) {
+            if (child.props.title.includes('Girl') || child.props.title.includes('Victim') || child.props.title.includes('RESCUE')) iconSymbol = '👧';
+            if (child.props.title.includes('Cop') || child.props.title.includes('Helper') || child.props.title.includes('You')) iconSymbol = '👮‍♂️';
+          }
+
           markers.push({
             lat: child.props.coordinate.latitude,
             lng: child.props.coordinate.longitude,
-            title: child.props.title || 'Danger Zone'
+            title: child.props.title || 'Danger Zone',
+            icon: iconSymbol
           });
         }
         
@@ -96,7 +103,18 @@ const MapView = ({ children, style, initialRegion }) => {
           });
 
           markers.forEach(m => {
-            L.marker([m.lat, m.lng]).addTo(map).bindPopup(m.title);
+            if (m.icon) {
+              var bgColor = (m.icon === '👧' || m.icon.indexOf('👧') >= 0) ? '#FF1744' : '#3B82F6';
+              var customIcon = L.divIcon({
+                html: '<div style="background:' + bgColor + ';color:#fff;width:42px;height:42px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 4px 10px rgba(0,0,0,0.5)">' + m.icon + '</div>',
+                className: 'custom-avatar-marker',
+                iconSize: [42, 42],
+                iconAnchor: [21, 21]
+              });
+              L.marker([m.lat, m.lng], { icon: customIcon }).addTo(map).bindPopup(m.title || 'Location');
+            } else {
+              L.marker([m.lat, m.lng]).addTo(map).bindPopup(m.title || 'Location');
+            }
           });
         </script>
       </body>
