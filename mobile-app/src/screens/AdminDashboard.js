@@ -7,6 +7,9 @@ import {
   StyleSheet, 
   SafeAreaView,
   RefreshControl,
+  Modal,
+  FlatList,
+  ActivityIndicator,
   useWindowDimensions,
   Platform,
   Alert
@@ -40,6 +43,41 @@ const AdminDashboard = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [news, setNews] = useState([]);
+  const [sosModalVisible, setSosModalVisible] = useState(false);
+  const [sosAlerts, setSosAlerts] = useState([]);
+  const [loadingSosAlerts, setLoadingSosAlerts] = useState(false);
+
+  const fetchAdminSosAlerts = async () => {
+    setLoadingSosAlerts(true);
+    try {
+      const res = await api.get('/admin/sos-alerts');
+      if (res.data.success) {
+        setSosAlerts(res.data.alerts);
+      }
+    } catch (e) {
+      console.error('Fetch Admin SOS Error:', e);
+    } finally {
+      setLoadingSosAlerts(false);
+    }
+  };
+
+  const handleOpenSosMonitoring = () => {
+    setSosModalVisible(true);
+    fetchAdminSosAlerts();
+  };
+
+  const handleResolveSosAdmin = async (alertId) => {
+    try {
+      const res = await api.post('/admin/resolve-sos', { alertId });
+      if (res.data.success) {
+        Alert.alert('Success', 'SOS alert status changed to RESOLVED.');
+        fetchAdminSosAlerts();
+        fetchStats();
+      }
+    } catch (e) {
+      Alert.alert('Error', 'Failed to resolve SOS.');
+    }
+  };
 
   const fetchStats = async () => {
     try {
@@ -183,7 +221,7 @@ const AdminDashboard = ({ navigation }) => {
               subtitle="Emergency cases"
               icon={ShieldAlert}
               color="#00C851"
-              onPress={() => Alert.alert('Coming Soon', 'SOS Monitoring coming soon')}
+              onPress={handleOpenSosMonitoring}
             />
             <MenuButton 
               title="Manage Secret Cops" 
@@ -206,6 +244,75 @@ const AdminDashboard = ({ navigation }) => {
           <View style={{ height: 150 }} />
         </View>
       </ScrollView>
+
+      {/* 🚨 LIVE SOS MONITORING MODAL */}
+      <Modal visible={sosModalVisible} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <ShieldAlert size={24} color="#FF4444" />
+                <Text style={styles.modalTitle}>Live SOS Monitoring</Text>
+              </View>
+              <TouchableOpacity onPress={() => setSosModalVisible(false)}>
+                <Text style={styles.closeText}>CLOSE</Text>
+              </TouchableOpacity>
+            </View>
+
+            {loadingSosAlerts ? (
+              <ActivityIndicator size="large" color="#FF4444" style={{ marginVertical: 30 }} />
+            ) : (
+              <FlatList
+                data={sosAlerts}
+                keyExtractor={item => item.id}
+                renderItem={({ item }) => (
+                  <View style={[styles.sosAlertCard, item.status === 'ACTIVE' && styles.sosActiveCard]}>
+                    <View style={styles.sosCardHeader}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.victimName}>{item.user?.fullName || 'Anonymous'}</Text>
+                        <Text style={styles.victimPhone}>📞 {item.user?.phone || 'No phone'}</Text>
+                      </View>
+                      <View style={[styles.sosStatusTag, { backgroundColor: item.status === 'ACTIVE' ? '#EF4444' : '#10B981' }]}>
+                        <Text style={styles.sosStatusText}>{item.status}</Text>
+                      </View>
+                    </View>
+
+                    <Text style={styles.sosMetaText}>
+                      Trigger: {item.triggerType} • {new Date(item.createdAt).toLocaleString()}
+                    </Text>
+                    <Text style={styles.sosCoordsText}>
+                      📍 Location: {item.latitude?.toFixed(4)}, {item.longitude?.toFixed(4)}
+                    </Text>
+
+                    <View style={styles.sosActionRow}>
+                      <TouchableOpacity
+                        style={styles.trackBtn}
+                        onPress={() => {
+                          setSosModalVisible(false);
+                          navigation.navigate('AdminRedZones');
+                        }}
+                      >
+                        <MapIcon size={16} color="#000" />
+                        <Text style={styles.trackBtnText}>TRACK ON MAP</Text>
+                      </TouchableOpacity>
+
+                      {item.status === 'ACTIVE' && (
+                        <TouchableOpacity
+                          style={styles.resolveBtn}
+                          onPress={() => handleResolveSosAdmin(item.id)}
+                        >
+                          <Text style={styles.resolveBtnText}>RESOLVE SOS</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                )}
+                ListEmptyComponent={<Text style={styles.emptySosText}>No emergency SOS alerts recorded.</Text>}
+              />
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -379,6 +486,126 @@ const styles = StyleSheet.create({
     marginRight: 15,
     borderWidth: 1,
     borderColor: '#333',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.85)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalContent: {
+    backgroundColor: '#151515',
+    borderRadius: 24,
+    padding: 20,
+    maxHeight: '80%',
+    borderWidth: 1,
+    borderColor: '#333',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#222',
+    paddingBottom: 15,
+  },
+  modalTitle: {
+    color: '#FFF',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  closeText: {
+    color: '#FF4444',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  sosAlertCard: {
+    backgroundColor: '#000',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#222',
+  },
+  sosActiveCard: {
+    borderColor: '#EF4444',
+    backgroundColor: 'rgba(239, 68, 68, 0.08)',
+  },
+  sosCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  victimName: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  victimPhone: {
+    color: '#AAA',
+    fontSize: 13,
+    marginTop: 2,
+  },
+  sosStatusTag: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  sosStatusText: {
+    color: '#FFF',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  sosMetaText: {
+    color: '#888',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  sosCoordsText: {
+    color: '#DDD',
+    fontSize: 13,
+    marginTop: 4,
+    fontWeight: '600',
+  },
+  sosActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+  trackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFD700',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  trackBtnText: {
+    color: '#000',
+    fontWeight: 'bold',
+    fontSize: 12,
+  },
+  resolveBtn: {
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    borderColor: '#EF4444',
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  resolveBtnText: {
+    color: '#EF4444',
+    fontWeight: 'bold',
+    fontSize: 12,
+  },
+  emptySosText: {
+    color: '#666',
+    textAlign: 'center',
+    marginVertical: 30,
+    fontSize: 14,
   },
   newsTag: {
     flexDirection: 'row',
