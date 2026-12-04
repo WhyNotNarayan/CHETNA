@@ -17,6 +17,8 @@ router.get('/verified-secret-cops', protect, adminController.getVerifiedSecretCo
 
 // Strictly admin console — require ADMIN role
 router.get('/analytics', protect, isAdmin, adminController.getAnalytics);
+router.get('/sos-alerts', protect, isAdmin, adminController.getAdminSOSAlerts);
+router.post('/resolve-sos', protect, isAdmin, adminController.resolveSOSByAdmin);
 router.get('/pending-secret-cops', protect, isAdmin, adminController.getPendingSecretCops);
 router.post('/verify-secret-cop', protect, isAdmin, adminController.verifySecretCop);
 
