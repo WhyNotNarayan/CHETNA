@@ -1,6 +1,7 @@
 const prisma = require('../lib/prisma');
 const { findNearestSecretCops } = require('../utils/geo');
 const { sendParentAlert, sendSecretCopAlert } = require('../utils/pushNotification');
+const { sendEmergencySms } = require('../utils/fast2sms');
 const crypto = require('crypto');
 
 exports.triggerSOS = async (req, res) => {
@@ -77,6 +78,11 @@ exports.triggerSOS = async (req, res) => {
           console.error('[Push] Failed to notify parent:', pushError.message);
         }
       }
+    }
+
+    // Fast2SMS API dispatch to guardian contacts
+    if (contactPhones && contactPhones.length > 0) {
+      sendEmergencySms(contactPhones, userWithContacts?.fullName || 'Someone', latitude, longitude).catch(e => console.error('[Fast2SMS] Error:', e));
     }
 
     // 3. Find all verified Secret Cops with a known last location
@@ -244,9 +250,22 @@ exports.resolveSOS = async (req, res) => {
 
 exports.getNearbyAlerts = async (req, res) => {
   try {
-    // Clean up old alerts older than 24 hours to prevent accumulation
-    const twentyFourHoursAgo = new Date();
-    twentyFourHoursAgo.setHours(twentyFourHoursAgo.getHours() - 24);
+    // Auto-resolve active emergency alerts older than 15 minutes
+    const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+
+    await prisma.alert.updateMany({
+      where: {
+        status: 'ACTIVE',
+        createdAt: { lt: fifteenMinsAgo }
+      },
+      data: {
+        status: 'RESOLVED',
+        updatedAt: new Date()
+      }
+    });
+
+    // Clean up old resolved alerts older than 24 hours to prevent accumulation
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     const oldAlerts = await prisma.alert.findMany({
       where: { createdAt: { lt: twentyFourHoursAgo } },
