@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useContext, useRef } from 'react';
+import * as Speech from 'expo-speech';
 import {
   View,
   Text,
@@ -136,6 +137,16 @@ function tr(lang, text) {
   const dict = ZONE_TRANSLATE[lang];
   if (!dict) return text;
   return dict[text] || text;
+}
+
+function getElapsedTime(createdAt, lang) {
+  if (!createdAt) return lang === 'mr' ? 'आत्ताच' : 'Just now';
+  const diffMs = Date.now() - new Date(createdAt).getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  if (diffMins < 1) return lang === 'mr' ? 'आत्ताच' : 'Just now';
+  if (diffMins < 60) return lang === 'mr' ? `${diffMins} मि. पूर्वी` : `${diffMins}m ago`;
+  const diffHours = Math.floor(diffMins / 60);
+  return lang === 'mr' ? `${diffHours} ता. पूर्वी` : `${diffHours}h ago`;
 }
 
 const { width, height } = Dimensions.get('window');
@@ -419,11 +430,22 @@ export default function BoysDashboard({ navigation }) {
           }));
           setActiveAlerts(enriched);
 
-          // 🚨 High Priority Popup for NEW alerts within 5km
-          const newAlert = enriched.find(a => !notifiedAlerts.current.has(a.id) && a.distance <= 5);
+          // 🚨 High Priority Popup for NEW active SOS alerts
+          const newAlert = enriched.find(a => !notifiedAlerts.current.has(a.id) && (a.distance <= 50 || isNaN(a.distance)));
           if (newAlert) {
             notifiedAlerts.current.add(newAlert.id);
             setSosPopup(newAlert);
+
+            // 📢 Loud Speech Emergency Alert for Secret Cops
+            const victimName = newAlert.user?.fullName || 'A woman';
+            const alertSpeech = lang === 'mr'
+              ? `आणीबाणी इशारा! ${victimName} ला जवळच तातडीची मदत हवी आहे!`
+              : lang === 'hi'
+              ? `आपातकालीन चेतावनी! ${victimName} को तुरंत सहायता की आवश्यकता है!`
+              : `Emergency SOS Alert! ${victimName} needs immediate rescue nearby!`;
+
+            Speech.stop();
+            Speech.speak(alertSpeech, { language: lang === 'mr' ? 'mr-IN' : lang === 'hi' ? 'hi-IN' : 'en-US', rate: 0.95, pitch: 1.1 });
           }
         }
 
@@ -472,6 +494,10 @@ export default function BoysDashboard({ navigation }) {
                               latitude: activeSosNotif.alert.latitude,
                               longitude: activeSosNotif.alert.longitude,
                               name: activeSosNotif.alert.user?.fullName || 'Daughter'
+                            },
+                            copCoords: {
+                              latitude: mapRegion.latitude,
+                              longitude: mapRegion.longitude
                             }
                           });
                         }
@@ -751,10 +777,11 @@ export default function BoysDashboard({ navigation }) {
 
       if (res.data.success) {
         setSosPopup(null);
-        // Open AINavigator with victim coordinates
+        // Open AINavigator with victim coordinates and Secret Cop's live location
         navigation.navigate('AINavigator', {
            rescueMission: true,
-           targetCoords: { latitude: alert.latitude, longitude: alert.longitude, name: alert.user?.fullName || 'Victim' }
+           targetCoords: { latitude: alert.latitude, longitude: alert.longitude, name: alert.user?.fullName || 'Victim' },
+           copCoords: { latitude: mapRegion.latitude, longitude: mapRegion.longitude }
         });
       }
     } catch (e) {
@@ -869,71 +896,77 @@ export default function BoysDashboard({ navigation }) {
 
   // --- SUB-VIEWS ---
 
-  const renderHome = () => (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-      {/* Parent Emergency Portal */}
-      {renderParentEmergencySection()}
+  const renderHome = () => {
+    const activeOnlyAlerts = activeAlerts.filter(a => a.status === 'ACTIVE');
 
-      {/* SOS & Map Buttons */}
-      <View style={{ marginTop: 10 }}>
-        <TouchableOpacity style={styles.bigSos} onPress={handleManualSOS} disabled={isSOSLoading}>
-          <LinearGradient colors={['#EF4444', '#B91C1C']} style={styles.sosGradient}>
-            <ShieldAlert color="#FFF" size={40} />
-            <Text style={styles.sosMainText}>{t('manual_sos')}</Text>
-            <Text style={styles.sosSubText}>{t('emergency_alert')}</Text>
-          </LinearGradient>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.mapBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
-          onPress={() => navigation.navigate('AdminRedZones')}
-        >
-          <View style={[styles.mapIconBox, { backgroundColor: '#3B82F620' }]}>
-            <MapPin color="#3B82F6" size={24} />
+    return (
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        {/* Linked Protector Status Badge */}
+        {(linkedGirls.length > 0 || isLinkedParent) && (
+          <View style={styles.protectorBadgeContainer}>
+            <Shield color="#10B981" size={18} />
+            <Text style={styles.protectorBadgeText}>
+              {lang === 'mr' ? `🛡️ लिंक रक्षक: ${linkedGirls.length || 1} खात्यांचे संरक्षण` : `🛡️ LINKED PROTECTOR: Protecting ${linkedGirls.length || 1} Account(s)`}
+            </Text>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.mapBtnTitle, { color: theme.text }]}>{t('live_map')}</Text>
-            <Text style={styles.mapBtnSub}>{t('active_zones')}</Text>
-          </View>
-          <Zap color={theme.primary} size={20} />
-        </TouchableOpacity>
+        )}
 
-        {/* 💎 GLASS ALERT CONTAINER */}
-        <View style={[styles.glassContainer, { backgroundColor: theme.card + '90', borderColor: theme.border }]}>
-          {activeAlerts.length > 0 ? (
-            <View>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.criticalTitle}>{t('nearby_alerts')}</Text>
-                <Activity color="#EF4444" size={16} />
-              </View>
-               {activeAlerts.map((alert, i) => (
-                 <TouchableOpacity key={i} style={[styles.criticalCard, { backgroundColor: 'rgba(239, 68, 68, 0.1)', borderColor: '#EF4444' }]}>
-                   <View style={styles.alertHeader}>
-                     <View style={styles.alertUser}>
-                       <View style={styles.alertDot} />
-                       <Text style={[styles.alertUserName, { color: theme.text }]}>
-                         {alert.user?.fullName || 'Someone'} {lang === 'mr' ? 'मदत हवी आहे' : 'NEEDS HELP'}
-                       </Text>
+        {/* Parent Emergency Portal */}
+        {renderParentEmergencySection()}
+
+        {/* Live Map Button */}
+        <View style={{ marginTop: 10 }}>
+          <TouchableOpacity
+            style={[styles.mapBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
+            onPress={() => navigation.navigate('AdminRedZones')}
+          >
+            <View style={[styles.mapIconBox, { backgroundColor: '#3B82F620' }]}>
+              <MapPin color="#3B82F6" size={24} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.mapBtnTitle, { color: theme.text }]}>{t('live_map')}</Text>
+              <Text style={styles.mapBtnSub}>{t('active_zones')}</Text>
+            </View>
+            <Zap color={theme.primary} size={20} />
+          </TouchableOpacity>
+
+          {/* 💎 GLASS ALERT CONTAINER */}
+          <View style={[styles.glassContainer, { backgroundColor: theme.card + '90', borderColor: theme.border }]}>
+            {activeOnlyAlerts.length > 0 ? (
+              <View>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.criticalTitle}>{t('nearby_alerts')}</Text>
+                  <Activity color="#EF4444" size={16} />
+                </View>
+                 {activeOnlyAlerts.map((alert, i) => (
+                   <TouchableOpacity key={i} style={[styles.criticalCard, { backgroundColor: 'rgba(239, 68, 68, 0.1)', borderColor: '#EF4444' }]}>
+                     <View style={styles.alertHeader}>
+                       <View style={styles.alertUser}>
+                         <View style={styles.alertDot} />
+                         <Text style={[styles.alertUserName, { color: theme.text }]}>
+                           {alert.user?.fullName || 'Someone'} {lang === 'mr' ? 'मदत हवी आहे' : 'NEEDS HELP'}
+                         </Text>
+                       </View>
+                       <Text style={styles.alertTime}>{getElapsedTime(alert.createdAt, lang)}</Text>
                      </View>
-                     <Text style={styles.alertTime}>{lang === 'mr' ? 'आता' : 'NOW'}</Text>
-                   </View>
-                   <Text style={styles.alertLoc}>
-                     <MapPin size={12} color="#EF4444" /> {alert.location} ({alert.distance ? (alert.distance < 1 ? `${(alert.distance * 1000).toFixed(0)}m` : `${alert.distance.toFixed(1)}km`) : '...'} away)
-                   </Text>
-                   <TouchableOpacity style={styles.actionBtn} onPress={() => handleRescue(alert)}><Text style={styles.actionBtnText}>{t('rescue')}</Text></TouchableOpacity>
-                 </TouchableOpacity>
-               ))}
-            </View>
-          ) : (
-            <View style={styles.emptyGlass}>
-              <BellRing size={20} color={theme.subtext} />
-              <Text style={styles.emptyGlassText}>{t('no_alerts')}</Text>
-            </View>
-          )}
+                     <Text style={styles.alertLoc}>
+                       <MapPin size={12} color="#EF4444" /> {alert.location} ({alert.distance ? (alert.distance < 1 ? `${(alert.distance * 1000).toFixed(0)}m` : `${alert.distance.toFixed(1)}km`) : '...'} away)
+                     </Text>
+                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleRescue(alert)}><Text style={styles.actionBtnText}>{t('rescue')}</Text></TouchableOpacity>
+                   </TouchableOpacity>
+                 ))}
+              </View>
+            ) : (
+              <View style={styles.emptyGlass}>
+                <BellRing size={20} color={theme.subtext} />
+                <Text style={styles.emptyGlassText}>{t('no_alerts')}</Text>
+              </View>
+            )}
+          </View>
         </View>
-      </View>
-    </ScrollView>
-  );
+      </ScrollView>
+    );
+  };
 
   const [nearbyCops, setNearbyCops] = useState([]);
   const [loadingRadar, setLoadingRadar] = useState(false);
@@ -1882,6 +1915,24 @@ const styles = StyleSheet.create({
   reportGradient: { padding: 20, flexDirection: 'row', alignItems: 'center' },
   reportTitle: { color: '#FFF', fontSize: 16, fontWeight: '800' },
   reportSub: { color: 'rgba(255,255,255,0.7)', fontSize: 11 },
+
+  protectorBadgeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderColor: '#10B981',
+    borderWidth: 1,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    borderRadius: 16,
+    marginBottom: 10,
+    gap: 8,
+  },
+  protectorBadgeText: {
+    color: '#10B981',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
 
   // PROFILE
   profileHeader: { alignItems: 'center', marginBottom: 25 },
