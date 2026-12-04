@@ -101,10 +101,8 @@ exports.getAnalytics = async (req, res) => {
   try {
     const totalUsers = await prisma.user.count();
     const redZonesCount = await prisma.redZone.count();
-    
-    // For now, these are 0 since SOS system isn't live yet
-    const totalSOS = 0;
-    const activeSOS = 0;
+    const totalSOS = await prisma.alert.count();
+    const activeSOS = await prisma.alert.count({ where: { status: 'ACTIVE' } });
 
     res.json({
       success: true,
@@ -118,6 +116,58 @@ exports.getAnalytics = async (req, res) => {
   } catch (error) {
     console.error('Analytics Error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch analytics' });
+  }
+};
+
+exports.getAdminSOSAlerts = async (req, res) => {
+  try {
+    const alerts = await prisma.alert.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            phone: true,
+            email: true,
+            role: true
+          }
+        },
+        evidence: true,
+        responses: {
+          include: {
+            helper: {
+              select: { id: true, fullName: true, phone: true }
+            }
+          }
+        }
+      }
+    });
+
+    res.json({ success: true, alerts });
+  } catch (error) {
+    console.error('Get Admin SOS Alerts Error:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch SOS alerts for monitoring' });
+  }
+};
+
+exports.resolveSOSByAdmin = async (req, res) => {
+  try {
+    const { alertId } = req.body;
+    if (!alertId) {
+      return res.status(400).json({ success: false, message: 'Alert ID required' });
+    }
+
+    const alert = await prisma.alert.update({
+      where: { id: alertId },
+      data: { status: 'RESOLVED', updatedAt: new Date() }
+    });
+
+    res.json({ success: true, message: 'SOS alert resolved successfully', alert });
+  } catch (error) {
+    console.error('Resolve SOS Admin Error:', error);
+    res.status(500).json({ success: false, message: 'Failed to resolve SOS alert' });
   }
 };
 
