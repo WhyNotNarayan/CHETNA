@@ -34,13 +34,16 @@ function processChildren(children) {
         let iconSymbol = p.icon || null;
         if (!iconSymbol && p.title) {
           if (p.title.includes('Girl') || p.title.includes('Victim') || p.title.includes('RESCUE')) iconSymbol = '👧';
-          if (p.title.includes('Cop') || p.title.includes('Helper') || p.title.includes('You')) iconSymbol = '👮‍♂️';
+          else if (p.title.includes('Cop') || p.title.includes('Helper') || p.title.includes('You')) iconSymbol = '👮‍♂️';
+          else if (p.title.includes('Turn') || p.title.includes('Sharp') || p.title.includes('🛞')) iconSymbol = '🛞';
+          else iconSymbol = '⚠️';
         }
+        if (!iconSymbol) iconSymbol = '⚠️';
 
         markers.push({
           lat: p.coordinate.latitude,
           lng: p.coordinate.longitude,
-          title: p.title || '',
+          title: p.title || 'Danger Zone',
           icon: iconSymbol
         });
       }
@@ -158,21 +161,21 @@ map.whenReady(function(){
     }).addTo(map);
   });
 
-  // Markers (custom L.divIcon avatar badges or standard Leaflet markers)
+  // Markers (custom L.divIcon avatar badges & Red Zone hazard badges)
   ${JSON.stringify(markers)}.forEach(function(m){
     if(m.lat&&m.lng){
-      if (m.icon) {
-        var bgColor = (m.icon === '👧' || m.icon.indexOf('👧') >= 0) ? '#FF1744' : '#3B82F6';
-        var customIcon = L.divIcon({
-          html: '<div style="background:' + bgColor + ';color:#fff;width:42px;height:42px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 4px 10px rgba(0,0,0,0.5)">' + m.icon + '</div>',
-          className: 'custom-avatar-marker',
-          iconSize: [42, 42],
-          iconAnchor: [21, 21]
-        });
-        L.marker([m.lat,m.lng], {icon: customIcon}).addTo(map).bindPopup(m.title||'Location');
-      } else {
-        L.marker([m.lat,m.lng]).addTo(map).bindPopup(m.title||'Location');
-      }
+      var bgColor = '#EF4444';
+      if (m.icon === '👧' || (m.icon && m.icon.indexOf('👧') >= 0)) bgColor = '#FF1744';
+      else if (m.icon === '👮‍♂️' || (m.icon && m.icon.indexOf('👮') >= 0)) bgColor = '#3B82F6';
+      else if (m.icon === '🛞' || (m.icon && m.icon.indexOf('🛞') >= 0)) bgColor = '#F59E0B';
+
+      var customIcon = L.divIcon({
+        html: '<div style="background:' + bgColor + ';color:#fff;width:38px;height:38px;border-radius:50%;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 3px 8px rgba(0,0,0,0.4)">' + (m.icon || '⚠️') + '</div>',
+        className: 'custom-avatar-marker',
+        iconSize: [38, 38],
+        iconAnchor: [19, 19]
+      });
+      L.marker([m.lat,m.lng], {icon: customIcon}).addTo(map).bindPopup(m.title||'Danger Zone');
     }
   });
 });
