@@ -169,7 +169,6 @@ export default function BoysDashboard({ navigation }) {
   const insets = useSafeAreaInsets();
 
   const [news, setNews] = useState([]);
-  const [isSOSLoading, setIsSOSLoading] = useState(false);
   const [activeAlerts, setActiveAlerts] = useState([]);
   const [sosPopup, setSosPopup] = useState(null);
   const notifiedAlerts = useRef(new Set());
@@ -591,58 +590,6 @@ export default function BoysDashboard({ navigation }) {
     }
   };
 
-  const handleManualSOS = async () => {
-    if (isSOSLoading) return;
-    setIsSOSLoading(true);
-
-    try {
-      console.log('--- SOS TRIGGER START ---');
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Location permission is required to send SOS.');
-        setIsSOSLoading(false);
-        return;
-      }
-
-      const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      console.log('Location captured:', location.coords.latitude, location.coords.longitude);
-
-      const payload = {
-        userId: userData?.id,
-        latitude: location.coords.latitude,
-        longitude: location.coords.longitude,
-        voiceTrigger: false
-      };
-
-      let response;
-      try {
-        response = await api.post('/alerts/trigger', payload);
-      } catch (networkErr) {
-        // Network failed → save offline
-        console.log('[SOS] Network failed, saving offline...');
-        const clientUuid = await saveSosOffline(payload);
-        navigation.navigate('SOSTracking', {
-          alertId: clientUuid,
-          isOffline: true
-        });
-        return;
-      }
-
-      console.log('Server Response:', response.data);
-
-      if (response.data?.success) {
-        navigation.navigate('SOSTracking', { alertId: response.data.alertId });
-      } else {
-        throw new Error(response.data?.message || 'Server error');
-      }
-    } catch (e) {
-      console.error('SOS Trigger Error:', e);
-      Alert.alert('SOS Error', 'Unable to trigger emergency alert. Check your network.');
-    } finally {
-      setIsSOSLoading(false);
-    }
-  };
-
   const handleMapPress = (e) => {
     const coord = e.nativeEvent.coordinate;
     if (reportType === 'safe') {
@@ -1016,9 +963,10 @@ export default function BoysDashboard({ navigation }) {
           <Marker
             coordinate={{ latitude: mapRegion.latitude, longitude: mapRegion.longitude }}
             title={t('you')}
+            icon="👮‍♂️"
           >
             <View style={[styles.copMarker, styles.myMarker]}>
-              <User size={14} color="#000" />
+              <Text style={{ fontSize: 16 }}>👮‍♂️</Text>
             </View>
           </Marker>
 
@@ -1031,13 +979,14 @@ export default function BoysDashboard({ navigation }) {
                 longitude: parseFloat(cop.longitude) 
               }}
               title={cop.fullName}
-              description={`${cop.profession} • ${cop.status === 'LIVE' ? '📡 LIVE' : '🏠 BASE'}`}
+              description={`${cop.profession} • Secret Cop`}
+              icon="👮‍♂️"
             >
               <View style={[
                 styles.copMarker, 
                 { backgroundColor: cop.status === 'LIVE' ? '#10B981' : '#3B82F6' }
               ]}>
-                <User size={14} color="#FFF" />
+                <Text style={{ fontSize: 16 }}>👮‍♂️</Text>
               </View>
             </Marker>
           ))}
