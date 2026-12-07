@@ -11,6 +11,10 @@ import api from './api';
 const SAFETY_CHECK_TASK = 'background-safety-check';
 const BATTERY_CHECK_TASK = 'background-battery-check';
 
+const NO_DATA = BackgroundFetch.BackgroundFetchResult?.NoData ?? 2;
+const NEW_DATA = BackgroundFetch.BackgroundFetchResult?.NewData ?? 1;
+const FAILED = BackgroundFetch.BackgroundFetchResult?.Failed ?? 3;
+
 function getDistance(lat1, lon1, lat2, lon2) {
   const R = 6371000;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -26,16 +30,16 @@ function getDistance(lat1, lon1, lat2, lon2) {
 TaskManager.defineTask(SAFETY_CHECK_TASK, async () => {
   try {
     const token = await AsyncStorage.getItem('userToken');
-    if (!token) return BackgroundFetch.Result.NoData;
+    if (!token) return NO_DATA;
 
     const { status } = await Location.getForegroundPermissionsAsync();
-    if (status !== 'granted') return BackgroundFetch.Result.NoData;
+    if (status !== 'granted') return NO_DATA;
 
     const location = await Location.getCurrentPositionAsync({
       accuracy: Location.Accuracy.Balanced,
     });
 
-    if (!location) return BackgroundFetch.Result.NoData;
+    if (!location) return NO_DATA;
 
     const { latitude, longitude } = location.coords;
 
@@ -48,17 +52,17 @@ TaskManager.defineTask(SAFETY_CHECK_TASK, async () => {
           await saveRedZones(res.data.zones);
         }
       } catch (e) {
-        return BackgroundFetch.Result.NoData;
+        return NO_DATA;
       }
     }
 
-    if (!zones || zones.length === 0) return BackgroundFetch.Result.NoData;
+    if (!zones || zones.length === 0) return NO_DATA;
 
     const lastAlertStr = await AsyncStorage.getItem('last_background_zone_alert');
     const lastAlert = lastAlertStr ? JSON.parse(lastAlertStr) : null;
     const now = Date.now();
     if (lastAlert && (now - lastAlert.timestamp) < 300000) {
-      return BackgroundFetch.Result.NoData;
+      return NO_DATA;
     }
 
     let foundZone = null;
@@ -126,18 +130,18 @@ TaskManager.defineTask(SAFETY_CHECK_TASK, async () => {
     }
     await AsyncStorage.setItem('bg_active_zone_id', currentZoneId);
 
-    if (foundZone) return BackgroundFetch.Result.NewData;
-    return BackgroundFetch.Result.NoData;
+    if (foundZone) return NEW_DATA;
+    return NO_DATA;
   } catch (error) {
     console.error('Background safety check error:', error);
-    return BackgroundFetch.Result.Failed;
+    return FAILED;
   }
 });
 
 TaskManager.defineTask(BATTERY_CHECK_TASK, async () => {
   try {
     const token = await AsyncStorage.getItem('userToken');
-    if (!token) return BackgroundFetch.Result.NoData;
+    if (!token) return NO_DATA;
 
     const batteryLevel = await Battery.getBatteryLevelAsync();
     const isCharging = await Battery.isChargingAsync();
@@ -148,9 +152,9 @@ TaskManager.defineTask(BATTERY_CHECK_TASK, async () => {
       timestamp: Date.now(),
     }));
 
-    return BackgroundFetch.Result.NoData;
+    return NO_DATA;
   } catch (error) {
-    return BackgroundFetch.Result.Failed;
+    return FAILED;
   }
 });
 
