@@ -105,18 +105,18 @@ export const sendOfflineCellularSms = async (latitude, longitude, victimName = '
 
     if (contactPhones.length === 0) {
       console.log('[OfflineSOS] No parent or emergency contact numbers found for SMS fallback.');
-      return false;
+      return { success: false, reason: 'NO_CONTACTS' };
     }
 
     const mapUrl = `https://maps.google.com/?q=${latitude},${longitude}`;
     const smsMessage = `🚨 EMERGENCY SOS! Chetna alert from ${victimName}. Live Location: ${mapUrl}. Tap link immediately!`;
 
-    // Try Expo SMS
+    // Try Expo SMS composer first
     const isAvailable = await SMS.isAvailableAsync().catch(() => false);
     if (isAvailable) {
       const { result } = await SMS.sendSMSAsync(contactPhones, smsMessage);
-      console.log('[OfflineSOS] Cellular SMS fallback dispatch result:', result);
-      return true;
+      console.log('[OfflineSOS] Cellular SMS composer result:', result);
+      return { success: result === 'sent', method: 'SMS_COMPOSER', result, contactsCount: contactPhones.length };
     }
 
     // Fallback to Native Linking SMS (works on 100% of Android & iOS devices)
@@ -125,11 +125,11 @@ export const sendOfflineCellularSms = async (latitude, longitude, victimName = '
     const smsUrl = Platform.OS === 'ios' ? `sms:${primaryPhone}&body=${encodedMsg}` : `sms:${primaryPhone}?body=${encodedMsg}`;
     await Linking.openURL(smsUrl);
     console.log('[OfflineSOS] Native SMS link opened for primary phone:', primaryPhone);
-    return true;
+    return { success: true, method: 'NATIVE_LINK', contactsCount: contactPhones.length };
 
   } catch (err) {
     console.warn('[OfflineSOS] Cellular SMS fallback error:', err.message || err);
-    return false;
+    return { success: false, error: err.message };
   }
 };
 
@@ -154,8 +154,13 @@ export const saveSosOffline = async ({ userId, latitude, longitude, voiceTrigger
   });
   console.log(`[OfflineSOS] SOS saved locally with id: ${id}`);
 
-  // Trigger Cellular SMS Fallback ONLY when offline!
-  sendOfflineCellularSms(latitude, longitude, victimName).catch(e => console.log('[OfflineSOS] SMS Fallback Error:', e));
+  // Await Cellular SMS Fallback ONLY when offline!
+  const smsResult = await sendOfflineCellularSms(latitude, longitude, victimName).catch(e => {
+    console.log('[OfflineSOS] SMS Fallback Error:', e);
+    return { success: false, error: e.message };
+  });
+
+  console.log('[OfflineSOS] Offline SOS Cellular SMS status:', smsResult);
 
   notifyStatus(id, 'pending');
   return id;
