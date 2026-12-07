@@ -303,14 +303,19 @@ export default function GirlsDashboard({ navigation }) {
       try {
         response = await api.post('/alerts/trigger', payload);
       } catch (networkErr) {
-        // Network failed → save offline
-        console.log('[SOS] Network failed, saving offline...');
-        const clientUuid = await saveSosOffline(payload);
-        navigation.navigate('SOSTracking', {
-          alertId: clientUuid,
-          isOffline: true
-        });
-        return;
+        // Distinguish true offline network disconnect from server 401/500 errors
+        const isOfflineError = !isOnline() || !networkErr.response;
+        if (isOfflineError) {
+          console.log('[SOS] Offline network disconnect detected, saving offline...');
+          const clientUuid = await saveSosOffline(payload);
+          navigation.navigate('SOSTracking', {
+            alertId: clientUuid,
+            isOffline: true
+          });
+          return;
+        } else {
+          throw networkErr;
+        }
       }
 
       if (response.data?.success) {
