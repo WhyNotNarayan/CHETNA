@@ -349,6 +349,17 @@ export default function GirlsDashboard({ navigation }) {
     setSendingRequest(true);
     try {
       const res = await api.post('/cop-links/request', { parentPhone: phone });
+
+      // Auto-save parent number to local emergency storage for offline cellular SMS fallback
+      try {
+        const stored = await AsyncStorage.getItem('emergency_contacts_local');
+        const contacts = stored ? JSON.parse(stored) : [];
+        if (!contacts.some(c => c.phone === phone)) {
+          contacts.push({ name: 'Parent', phone });
+          await AsyncStorage.setItem('emergency_contacts_local', JSON.stringify(contacts));
+        }
+      } catch (e) {}
+
       if (res.data?.success) {
         Alert.alert('Link Parent', res.data.message || 'Link request sent to your parent.');
         setParentPhone('');
