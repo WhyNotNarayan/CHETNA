@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as SMS from 'expo-sms';
-import { Linking, Platform } from 'react-native';
+import { Linking, Platform, PermissionsAndroid } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './api';
 import { isOnline, onConnectivityChange } from './networkService';
@@ -39,10 +39,39 @@ export const generateClientUuid = () => {
   return Crypto.randomUUID();
 };
 
+// ── Request Android SMS Permission ────────────────────────
+
+export const requestSmsPermission = async () => {
+  if (Platform.OS === 'android') {
+    try {
+      const granted = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.SEND_SMS,
+        {
+          title: 'Emergency SMS Permission',
+          message: 'Chetna requires SMS permission to automatically dispatch offline emergency alerts to your parents when mobile data is unavailable.',
+          buttonNeutral: 'Ask Me Later',
+          buttonNegative: 'Cancel',
+          buttonPositive: 'Allow',
+        }
+      );
+      return granted === PermissionsAndroid.RESULTS.GRANTED;
+    } catch (err) {
+      console.warn('[OfflineSOS] SMS permission error:', err);
+      return false;
+    }
+  }
+  return true;
+};
+
 // ── Cellular SMS Fallback (Offline Only) ───────────────────
 
 export const sendOfflineCellularSms = async (latitude, longitude, victimName = 'Someone') => {
   try {
+    // Request Android SMS permission if needed
+    if (Platform.OS === 'android') {
+      await requestSmsPermission();
+    }
+
     let contactPhones = [];
 
     // 1. Read emergency contacts from local storage
