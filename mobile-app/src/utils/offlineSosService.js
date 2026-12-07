@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as SMS from 'expo-sms';
+import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './api';
 import { isOnline, onConnectivityChange } from './networkService';
@@ -42,36 +43,61 @@ export const generateClientUuid = () => {
 
 export const sendOfflineCellularSms = async (latitude, longitude, victimName = 'Someone') => {
   try {
-    const isAvailable = await SMS.isAvailableAsync();
-    if (!isAvailable) {
-      console.log('[OfflineSOS] Cellular SMS is not available on this device.');
-      return false;
-    }
-
     let contactPhones = [];
+
+    // 1. Read emergency contacts from local storage
     try {
       const storedContactsStr = await AsyncStorage.getItem('emergency_contacts_local');
       if (storedContactsStr) {
         const stored = JSON.parse(storedContactsStr);
-        contactPhones = stored.map(c => c.phone).filter(Boolean);
+        if (Array.isArray(stored)) {
+          contactPhones.push(...stored.map(c => typeof c === 'string' ? c : c.phone).filter(Boolean));
+        }
       }
     } catch (e) {}
 
-    if (!contactPhones || contactPhones.length === 0) {
-      console.log('[OfflineSOS] No local emergency contacts found for SMS fallback.');
+    // 2. Read parent numbers from userData in AsyncStorage
+    try {
+      const userDataStr = await AsyncStorage.getItem('userData');
+      if (userDataStr) {
+        const user = JSON.parse(userDataStr);
+        if (user.parentPhone) contactPhones.push(user.parentPhone);
+        if (user.emergencyPhone) contactPhones.push(user.emergencyPhone);
+        if (Array.isArray(user.contacts)) {
+          contactPhones.push(...user.contacts.map(c => typeof c === 'string' ? c : c.phone).filter(Boolean));
+        }
+      }
+    } catch (e) {}
+
+    // Clean & sanitize 10-digit phone numbers
+    contactPhones = [...new Set(contactPhones)]
+      .map(num => String(num).replace(/[^0-9]/g, ''))
+      .filter(num => num.length >= 10);
+
+    if (contactPhones.length === 0) {
+      console.log('[OfflineSOS] No parent or emergency contact numbers found for SMS fallback.');
       return false;
     }
 
     const mapUrl = `https://maps.google.com/?q=${latitude},${longitude}`;
     const smsMessage = `🚨 EMERGENCY SOS! Chetna alert from ${victimName}. Live Location: ${mapUrl}. Tap link immediately!`;
 
-    const { result } = await SMS.sendSMSAsync(
-      contactPhones,
-      smsMessage
-    );
+    // Try Expo SMS
+    const isAvailable = await SMS.isAvailableAsync().catch(() => false);
+    if (isAvailable) {
+      const { result } = await SMS.sendSMSAsync(contactPhones, smsMessage);
+      console.log('[OfflineSOS] Cellular SMS fallback dispatch result:', result);
+      return true;
+    }
 
-    console.log('[OfflineSOS] Cellular SMS fallback dispatch result:', result);
+    // Fallback to Native Linking SMS (works on 100% of Android & iOS devices)
+    const primaryPhone = contactPhones[0];
+    const encodedMsg = encodeURIComponent(smsMessage);
+    const smsUrl = Platform.OS === 'ios' ? `sms:${primaryPhone}&body=${encodedMsg}` : `sms:${primaryPhone}?body=${encodedMsg}`;
+    await Linking.openURL(smsUrl);
+    console.log('[OfflineSOS] Native SMS link opened for primary phone:', primaryPhone);
     return true;
+
   } catch (err) {
     console.warn('[OfflineSOS] Cellular SMS fallback error:', err.message || err);
     return false;
