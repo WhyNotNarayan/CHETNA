@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
 import api from '../utils/api';
-import { saveSosOffline } from '../utils/offlineSosService';
+import { saveSosOffline, saveSosOfflineWithId, generateClientUuid } from '../utils/offlineSosService';
 import {
   startBleScanAndConnect,
   stopBleService,
@@ -30,7 +30,9 @@ export function useBleSOS(navigation, userData) {
       }
 
       const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      const clientUuid = generateClientUuid();
       const payload = {
+        clientUuid,
         userId: userData?.id,
         latitude: location.coords.latitude,
         longitude: location.coords.longitude,
@@ -44,7 +46,7 @@ export function useBleSOS(navigation, userData) {
         response = await api.post('/alerts/trigger', payload);
       } catch (networkErr) {
         console.log('[useBleSOS] Network offline -> saving SOS to local SQLite queue...');
-        const clientUuid = await saveSosOffline(payload);
+        await saveSosOfflineWithId(clientUuid, payload);
         if (navigation) {
           Speech.speak('Emergency SOS activated via Physical Button', { language: 'en-US' });
           navigation.navigate('SOSTracking', {
