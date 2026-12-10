@@ -1,5 +1,5 @@
 /*
-  CHETNA Safety App - Physical SOS Button Firmware
+  CHETNA Safety App - Physical SOS Button Firmware (3-Condition BLE Mesh-Relay)
   Board: ESP32 Dev Module (Original ESP32-WROOM-32 / DevKit V1)
 
   Wiring Instructions:
@@ -13,10 +13,14 @@
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include <BLE2902.h>
+#include <Preferences.h>
 
 #define BUTTON_PIN 13
 #define SERVICE_UUID        "19B10000-E8F2-537E-4F6C-D104768A1214"
 #define CHARACTERISTIC_UUID "19B10001-E8F2-537E-4F6C-D104768A1214"
+
+// Default User A ID (can be updated via app pairing or hardcoded here)
+#define DEFAULT_VICTIM_ID "usr_A_chetna_001"
 
 BLECharacteristic *pCharacteristic = NULL;
 bool deviceConnected = false;
@@ -26,15 +30,18 @@ int lastButtonState = HIGH;
 unsigned long lastDebounceTime = 0;
 const unsigned long debounceDelay = 200; // 200ms debounce
 
+Preferences preferences;
+String victimId = DEFAULT_VICTIM_ID;
+
 class ServerCallbacks: public BLEServerCallbacks {
     void onConnect(BLEServer* pServer) {
         deviceConnected = true;
-        Serial.println("🟢 CHETNA App Connected via BLE!");
+        Serial.println("🟢 CHETNA App Connected via BLE (Condition 1/2 Active)!");
     }
 
     void onDisconnect(BLEServer* pServer) {
         deviceConnected = false;
-        Serial.println("🔴 CHETNA App Disconnected.");
+        Serial.println("🔴 CHETNA App Disconnected. Entering Condition 3 (BLE Relay Mode)...");
     }
 };
 
@@ -42,7 +49,13 @@ void setup() {
     Serial.begin(115200);
     pinMode(BUTTON_PIN, INPUT_PULLUP);
 
-    Serial.println("Initializing CHETNA SOS BLE...");
+    preferences.begin("chetna", false);
+    if (preferences.isKey("victimId")) {
+        victimId = preferences.getString("victimId", DEFAULT_VICTIM_ID);
+    } else {
+        preferences.putString("victimId", DEFAULT_VICTIM_ID);
+    }
+    Serial.println("Initializing CHETNA SOS BLE for User ID: " + victimId);
 
     BLEDevice::init("CHETNA_SOS");
     BLEServer *pServer = BLEDevice::createServer();
@@ -64,7 +77,6 @@ void setup() {
     BLEDevice::startAdvertising();
 
     Serial.println("✅ CHETNA_SOS BLE Ready & Advertising!");
-    Serial.println("Connect Push Button to GPIO 13 and GND.");
 }
 
 void loop() {
@@ -77,11 +89,36 @@ void loop() {
             Serial.println("🚨 EMERGENCY: SOS PHYSICAL BUTTON PRESSED!");
 
             if (deviceConnected) {
+                // Condition 1 & 2: User A's phone is connected via BLE
                 pCharacteristic->setValue("1");
                 pCharacteristic->notify();
-                Serial.println("📡 SOS Signal sent over BLE to CHETNA App!");
+                Serial.println("📡 SOS Signal sent over BLE to User A's connected phone!");
             } else {
-                Serial.println("⚠️ Button pressed but CHETNA App is not connected via BLE.");
+                // Condition 3: User A's phone is disconnected (Relay Mode)
+                Serial.println("⚠️ User A phone disconnected. Broadcasting CHETNA_RELAY for nearby User B...");
+
+                BLEAdvertising *pAdvertising = BLEDevice::getAdvertising();
+                pAdvertising->stop();
+
+                // Set manufacturer data payload with victim ID for nearby phones to catch
+                BLEAdvertisementData advData;
+                advData.setName("CHETNA_RELAY");
+                advData.setManufacturerData(victimId.c_str());
+                pAdvertising->setAdvertisementData(advData);
+
+                pAdvertising->start();
+
+                // Broadcast relay pulse for 5 seconds
+                delay(5000);
+
+                // Restore normal advertising
+                pAdvertising->stop();
+                BLEAdvertisementData normalData;
+                normalData.setName("CHETNA_SOS");
+                normalData.setCompleteServices(BLEUUID(SERVICE_UUID));
+                pAdvertising->setAdvertisementData(normalData);
+                pAdvertising->start();
+                Serial.println("🔄 Returned to normal BLE advertising.");
             }
         }
     }
@@ -90,8 +127,8 @@ void loop() {
 
     // Handle BLE disconnection & auto-advertising restart
     if (!deviceConnected && oldDeviceConnected) {
-        delay(500); // Give bluetooth stack time to settle
-        BLEDevice::startAdvertising(); // Restart advertising
+        delay(500);
+        BLEDevice::startAdvertising();
         Serial.println("🔄 Advertising restarted...");
         oldDeviceConnected = deviceConnected;
     }
