@@ -6,10 +6,14 @@ const crypto = require('crypto');
 
 exports.triggerSOS = async (req, res) => {
   try {
-    const { userId, latitude, longitude, voiceTrigger, clientUuid } = req.body;
+    const { userId, latitude, longitude, voiceTrigger, clientUuid, triggerType, relayedBy, gadgetId } = req.body;
 
     if (!userId || !latitude || !longitude) {
       return res.status(400).json({ success: false, message: 'Missing required location data' });
+    }
+
+    if (relayedBy) {
+      console.log(`[BLE Relay] SOS for User ${userId} (Gadget: ${gadgetId || 'N/A'}) successfully relayed by Helper/User ${relayedBy} at coords (${latitude}, ${longitude})`);
     }
 
     // If clientUuid is provided (offline-synced SOS), check for duplicate
@@ -40,7 +44,7 @@ exports.triggerSOS = async (req, res) => {
         userId,
         latitude: parseFloat(latitude),
         longitude: parseFloat(longitude),
-        triggerType: voiceTrigger ? 'VOICE' : 'TOUCH',
+        triggerType: triggerType || (voiceTrigger ? 'VOICE' : 'TOUCH'),
         status: 'ACTIVE',
         evidenceToken,
         evidenceExpiresAt
