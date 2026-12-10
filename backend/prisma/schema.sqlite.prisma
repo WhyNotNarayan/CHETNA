@@ -117,6 +117,8 @@ model Alert {
   voiceNote         String?         // Which phrase triggered it
   evidenceToken     String?         @unique // Secure random token
   evidenceExpiresAt DateTime?       // 24 hours expiry
+  gadgetId          String?         // Physical ESP32 hardware gadget ID
+  relayedBy         String?         // User ID of helper who relayed the BLE beacon
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
   responses         SafetyResponse[]
