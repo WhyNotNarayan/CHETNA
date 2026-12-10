@@ -238,7 +238,11 @@ export const startLocationTracking = async () => {
 
     console.log(`✅ Location tracking started (low battery: ${isLowBattery})`);
   } catch (error) {
-    console.error('Failed to start location tracking:', error);
+    if (error.message && error.message.includes('unsatisfied device settings')) {
+      console.warn('⚠️ [Location] Phone GPS Location is turned OFF in device settings. Please turn on location in your phone settings.');
+    } else {
+      console.error('Failed to start location tracking:', error.message || error);
+    }
   }
 };
 
