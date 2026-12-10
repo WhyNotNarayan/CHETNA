@@ -4,8 +4,8 @@ let _isOnline = true;
 const _listeners = [];
 let _pingTimer = null;
 
-const PING_INTERVAL = 15000; // 15 seconds
-const PING_TIMEOUT = 5000;
+const PING_INTERVAL = 3000; // 3 seconds for instant connectivity detection
+const PING_TIMEOUT = 2000; // 2 seconds fast timeout
 
 /**
  * Ping the server to check real connectivity.
