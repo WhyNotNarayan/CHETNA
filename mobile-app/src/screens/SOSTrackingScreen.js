@@ -9,7 +9,7 @@ import { Audio } from 'expo-av';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Location from 'expo-location';
 import { queueLocation, queueMedia, attemptSync } from '../utils/offlineSync';
-import { saveEvidenceOffline, syncPendingSos, getSosStatus, onSosStatusChange } from '../utils/offlineSosService';
+import { saveEvidenceOffline, syncPendingSos, getSosStatus, onSosStatusChange, sendOfflineCellularSms } from '../utils/offlineSosService';
 import { isOnline, onConnectivityChange } from '../utils/networkService';
 
 const { width } = Dimensions.get('window');
@@ -130,7 +130,9 @@ export default function SOSTrackingScreen({ route, navigation }) {
       }
     });
 
-    // Check current status on mount
+    // Trigger fresh connectivity check and sync immediately on mount
+    syncPendingSos();
+
     getSosStatus(alertId).then((local) => {
       if (local) {
         setSyncStatus(local.syncStatus);
@@ -143,6 +145,21 @@ export default function SOSTrackingScreen({ route, navigation }) {
       unsubNetwork();
     };
   }, [isOffline, alertId]);
+
+  // Trigger Cellular SMS window AFTER rendering offline status
+  const smsTriggeredRef = useRef(false);
+  useEffect(() => {
+    if (isOffline && (syncStatus === 'pending' || syncStatus === 'failed') && !smsTriggeredRef.current) {
+      smsTriggeredRef.current = true;
+      setTimeout(() => {
+        sendOfflineCellularSms(
+          stats?.latitude || 16.0361,
+          stats?.longitude || 73.5042,
+          userData?.fullName || 'Someone'
+        ).catch(e => console.log('[SOSTracking] Offline SMS Dispatch Error:', e));
+      }, 800);
+    }
+  }, [isOffline, syncStatus, stats]);
 
   const stopAllTracking = () => {
     isTracking.current = false;
@@ -214,35 +231,42 @@ export default function SOSTrackingScreen({ route, navigation }) {
         setIsRecording(true);
         isRecordingRef.current = true;
 
-        // 480p + bitrate cap come from CameraView PROPS (verified native:
-        // default is 1080p, recordAsync options ignore quality) — a 28s clip
-        // at 1080p was 65MB and the server rejected it (>50MB).
+        // Brief warm-up delay for native camera encoder pipe
+        await sleep(500);
+
+        // 480p + 30-second duration video clip
         const recPromise = cameraRef.current.recordAsync({
-          maxDuration: 15,
-          maxFileSize: 20 * 1024 * 1024, // native hard stop — still saves the clip
+          maxDuration: 30,
+          maxFileSize: 30 * 1024 * 1024,
         });
 
         if (!recPromise || typeof recPromise.then !== 'function') {
-          pushLog('⚠ Camera not ready for recording — retrying');
-          throw new Error('Camera not ready (no recording promise)');
+          pushLog('⚠ Camera not ready — retrying');
+          await sleep(1500);
+          continue;
         }
 
-        // Soft stop at 15s + hard watchdog at 22s (Finalize must fire)
+        // Soft stop at 30s + hard watchdog at 38s
         stopTimer = setTimeout(() => {
           try { cameraRef.current?.stopRecording(); } catch (e) {}
-        }, 15000);
+        }, 30000);
         const TIMEOUT = '__TIMEOUT__';
         video = await Promise.race([
           recPromise,
-          new Promise((res) => { watchdogTimer = setTimeout(() => res(TIMEOUT), 22000); }),
+          new Promise((res) => { watchdogTimer = setTimeout(() => res(TIMEOUT), 38000); }),
         ]);
         if (video === TIMEOUT) {
           video = null;
           recPromise.catch(() => {}); // swallow the late native settle
           try { cameraRef.current?.stopRecording(); } catch (e) {}
-          throw new Error('Recording hung (no finalize event) — camera restarted');
+          await sleep(1000);
+          continue;
         }
-        if (!video || !video.uri) throw new Error('Camera returned no file');
+        if (!video || !video.uri) {
+          console.warn('[SOS] Camera returned no file, retrying...');
+          await sleep(1000);
+          continue;
+        }
         console.log('[SOS] Video clip finished:', video.uri);
       } catch (err) {
         console.error('[SOS] Video recording error:', err.message);
@@ -398,8 +422,10 @@ export default function SOSTrackingScreen({ route, navigation }) {
     isTracking.current = true;
     fetchStats();
     startLocationLoop();
-    startContinuousVideo(); // starts FIRST so it wins the mic before audio // guarded — onCameraReady may have already started it
-    startContinuousAudio();
+    startContinuousVideo();
+    setTimeout(() => {
+      if (isTracking.current) startContinuousAudio();
+    }, 5000);
 
     const statsInterval = setInterval(fetchStats, 5000);
     const syncInterval = setInterval(attemptSync, 15000);
@@ -529,8 +555,8 @@ export default function SOSTrackingScreen({ route, navigation }) {
       {/* Offline/Sync Status Banner */}
       {getSyncBanner()}
 
-      {/* Offline info card */}
-      {isOffline && (
+      {/* Offline info card — shown ONLY while alert is unsynced */}
+      {isOffline && syncStatus !== 'synced' && (
         <View style={styles.offlineInfoCard}>
           <Text style={styles.offlineInfoTitle}>📱 Offline Mode</Text>
           <Text style={styles.offlineInfoText}>
