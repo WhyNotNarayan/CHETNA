@@ -4,7 +4,7 @@ import * as SMS from 'expo-sms';
 import { Linking, Platform, PermissionsAndroid } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './api';
-import { isOnline, onConnectivityChange } from './networkService';
+import { isOnline, checkConnectivity, onConnectivityChange } from './networkService';
 import {
   saveSosAlert, getSosAlert, getPendingSosAlerts, updateSosAlertStatus,
   incrementSosRetry, saveSosEvidence, getPendingEvidence,
@@ -136,13 +136,12 @@ export const sendOfflineCellularSms = async (latitude, longitude, victimName = '
 // ── Save SOS offline ──────────────────────────────────────
 
 /**
- * Save an SOS alert locally when the server is unreachable.
- * Returns the client-generated UUID.
+ * Save an SOS alert locally with a specific pre-generated clientUuid.
  */
-export const saveSosOffline = async ({ userId, latitude, longitude, voiceTrigger = false, victimName = 'Someone' }) => {
-  const id = generateClientUuid();
+export const saveSosOfflineWithId = async (id, { userId, latitude, longitude, voiceTrigger = false, victimName = 'Someone' }) => {
+  const sosId = id || generateClientUuid();
   await saveSosAlert({
-    id,
+    id: sosId,
     userId,
     latitude,
     longitude,
@@ -152,18 +151,19 @@ export const saveSosOffline = async ({ userId, latitude, longitude, voiceTrigger
     retries: 0,
     createdAt: new Date().toISOString()
   });
-  console.log(`[OfflineSOS] SOS saved locally with id: ${id}`);
+  console.log(`[OfflineSOS] SOS saved locally with clientUuid: ${sosId}`);
 
-  // Await Cellular SMS Fallback ONLY when offline!
-  const smsResult = await sendOfflineCellularSms(latitude, longitude, victimName).catch(e => {
-    console.log('[OfflineSOS] SMS Fallback Error:', e);
-    return { success: false, error: e.message };
-  });
+  notifyStatus(sosId, 'pending');
+  return sosId;
+};
 
-  console.log('[OfflineSOS] Offline SOS Cellular SMS status:', smsResult);
-
-  notifyStatus(id, 'pending');
-  return id;
+/**
+ * Save an SOS alert locally when the server is unreachable.
+ * Returns the client-generated UUID.
+ */
+export const saveSosOffline = async (payload) => {
+  const id = payload?.clientUuid || generateClientUuid();
+  return saveSosOfflineWithId(id, payload);
 };
 
 // ── Save evidence offline ─────────────────────────────────
@@ -226,7 +226,8 @@ const uploadEvidenceFile = async (alertId, fileUri, fileType) => {
  */
 export const syncPendingSos = async () => {
   if (_syncing) return;
-  if (!isOnline()) return;
+  const online = await checkConnectivity();
+  if (!online) return;
 
   const token = await AsyncStorage.getItem('userToken');
   if (!token) return;
