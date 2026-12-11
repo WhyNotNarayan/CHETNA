@@ -12,15 +12,34 @@ exports.triggerSOS = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Missing required location data' });
     }
 
-    if (relayedBy) {
-      console.log(`[BLE Relay] SOS for User ${userId} (Gadget: ${gadgetId || 'N/A'}) successfully relayed by Helper/User ${relayedBy} at coords (${latitude}, ${longitude})`);
+    let victimUserId = userId;
+    let relayUserId = relayedBy || null;
+
+    // 🛡️ GADGET OWNER PRESERVATION: Look up gadgetId in GadgetDevice table
+    if (gadgetId) {
+      try {
+        const gadget = await prisma.gadgetDevice.findUnique({
+          where: { gadgetId },
+          select: { ownerId: true }
+        });
+
+        if (gadget && gadget.ownerId) {
+          console.log(`🛡️ [Gadget Mapping] Gadget ${gadgetId} is owned by User (${gadget.ownerId}).`);
+          if (gadget.ownerId !== userId) {
+            relayUserId = userId;
+            victimUserId = gadget.ownerId;
+            console.log(`📡 [Gadget Relay] User ${userId} acted as relay device for owner (${victimUserId})`);
+          }
+        }
+      } catch (e) {
+        console.warn('[Gadget Mapping] Error resolving gadget owner:', e.message);
+      }
     }
 
     // If clientUuid is provided (offline-synced SOS), check for duplicate
     if (clientUuid) {
       const existing = await prisma.alert.findUnique({ where: { id: clientUuid } });
       if (existing) {
-        // Already created — return existing (prevents duplicates on retry)
         return res.status(200).json({
           success: true,
           alertId: existing.id,
@@ -37,23 +56,25 @@ exports.triggerSOS = async (req, res) => {
     const evidenceToken = crypto.randomBytes(32).toString('hex');
     const evidenceExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    // 1. Create the alert instance
+    // 1. Create the alert instance (userId is ALWAYS the victim owner)
     const alert = await prisma.alert.create({
       data: {
-        id: clientUuid || undefined,  // Use client UUID if provided (offline sync)
-        userId,
+        id: clientUuid || undefined,
+        userId: victimUserId,
         latitude: parseFloat(latitude),
         longitude: parseFloat(longitude),
         triggerType: triggerType || (voiceTrigger ? 'VOICE' : 'TOUCH'),
         status: 'ACTIVE',
         evidenceToken,
-        evidenceExpiresAt
+        evidenceExpiresAt,
+        gadgetId: gadgetId || null,
+        relayedBy: relayUserId || null
       }
     });
 
-    // 2. Find all emergency contacts of the girl and create pending notifications
+    // 2. Find all emergency contacts of VICTIM OWNER and create pending notifications
     const userWithContacts = await prisma.user.findUnique({
-      where: { id: userId },
+      where: { id: victimUserId },
       include: { contacts: true }
     });
 
