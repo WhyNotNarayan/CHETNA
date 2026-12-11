@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext, useRef } from 'react';
 import * as Speech from 'expo-speech';
+import { useBleSOS } from '../hooks/useBleSOS';
 import {
   View,
   Text,
@@ -166,6 +167,7 @@ export default function BoysDashboard({ navigation }) {
   const { t, lang, changeLanguage } = useContext(LanguageContext);
   const { theme, toggleTheme, themeMode } = useContext(ThemeContext);
   const { currentZone } = useSafetyMonitor();
+  const { bleStatus, isBleConnected } = useBleSOS(navigation, userData);
   const insets = useSafeAreaInsets();
 
   const [news, setNews] = useState([]);
@@ -848,6 +850,13 @@ export default function BoysDashboard({ navigation }) {
 
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        {/* 🔘 ESP32 BLE SOS BUTTON STATUS BADGE */}
+        <View style={[styles.bleBadgeContainer, { backgroundColor: isBleConnected ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)' }]}>
+          <Text style={[styles.bleBadgeText, { color: isBleConnected ? '#10B981' : '#EF4444' }]}>
+            {isBleConnected ? '🟢 CHETNA SOS Button Connected' : `🔴 Physical Button: ${bleStatus}`}
+          </Text>
+        </View>
+
         {/* Linked Protector Status Badge */}
         {(linkedGirls.length > 0 || isLinkedParent) && (
           <View style={styles.protectorBadgeContainer}>
@@ -1879,6 +1888,17 @@ const styles = StyleSheet.create({
   },
   protectorBadgeText: {
     color: '#10B981',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  bleBadgeContainer: {
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    borderRadius: 16,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  bleBadgeText: {
     fontSize: 12,
     fontWeight: 'bold',
   },
