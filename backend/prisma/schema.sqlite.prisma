@@ -38,6 +38,7 @@ model User {
   guardianSessions GuardianTimerSession[]
   copLinksAsGirl CopLink[] @relation("CopLinkGirl")
   copLinksAsCop  CopLink[] @relation("CopLinkCop")
+  gadgetDevices GadgetDevice[]
 }
 
 model EmergencyContact {
@@ -152,6 +153,16 @@ model EvidenceFile {
   fileUrl   String   // path to file
   fileType  String   // "AUDIO" or "VIDEO"
   createdAt DateTime @default(now())
+}
+
+model GadgetDevice {
+  id            String   @id @default(uuid())
+  gadgetId      String   @unique  // Physical ESP32 Hardware ID (e.g. CHETNA_ESP32_001)
+  ownerId       String            // Original Owner's User ID (Preeti)
+  owner         User     @relation(fields: [ownerId], references: [id])
+  lastConnected DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model SafetyResponse {
