@@ -48,15 +48,15 @@ function notifyStatusChange(statusText, connectedBool) {
   statusListeners.forEach(listener => listener({ status: statusText, isConnected: connectedBool }));
 }
 
-function notifySosTrigger() {
+function notifySosTrigger(gadgetId) {
   const now = Date.now();
   if (now - lastTriggerTime < DEBOUNCE_MS) {
     console.log('[BleService] Duplicate BLE trigger debounced.');
     return;
   }
   lastTriggerTime = now;
-  console.log('🚨 [BleService] BLE SOS BUTTON TRIGGER RECEIVED!');
-  triggerListeners.forEach(listener => listener());
+  console.log('🚨 [BleService] BLE SOS BUTTON TRIGGER RECEIVED! Gadget ID:', gadgetId || 'default');
+  triggerListeners.forEach(listener => listener(gadgetId));
 }
 
 export function subscribeBleStatus(callback) {
@@ -158,9 +158,16 @@ async function connectToDevice(device) {
         }
 
         if (characteristic && characteristic.value) {
-          // Base64 "MQ==" is "1"
-          console.log('[BleService] Characteristic Notification Value:', characteristic.value);
-          notifySosTrigger();
+          let gadgetId = 'e0079b00-7d97-4cbd-8059-a3c7d948a715';
+          try {
+            // Decode Base64 value sent by ESP32
+            const decoded = atob(characteristic.value);
+            if (decoded && decoded.length > 5 && decoded !== '1') {
+              gadgetId = decoded.trim();
+            }
+          } catch (e) {}
+          console.log('[BleService] Characteristic Notification Value:', characteristic.value, '-> Gadget ID:', gadgetId);
+          notifySosTrigger(gadgetId);
         }
       }
     );

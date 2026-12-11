@@ -16,12 +16,12 @@ export function useBleSOS(navigation, userData) {
   const isProcessing = useRef(false);
 
   // Re-use existing CHETNA SOS trigger workflow
-  const triggerBleSOS = useCallback(async () => {
+  const triggerBleSOS = useCallback(async (gadgetIdFromBle) => {
     if (isProcessing.current) return;
     isProcessing.current = true;
 
     try {
-      console.log('🚨 [useBleSOS] Physical Button Pressed -> Activating CHETNA SOS Workflow!');
+      console.log('🚨 [useBleSOS] Physical Button Pressed -> Activating CHETNA SOS Workflow for Gadget:', gadgetIdFromBle || 'Preeti Gadget');
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         console.log('[useBleSOS] Location permission denied for BLE SOS');
@@ -31,9 +31,10 @@ export function useBleSOS(navigation, userData) {
 
       const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       const clientUuid = generateClientUuid();
+      const activeGadgetId = gadgetIdFromBle || 'e0079b00-7d97-4cbd-8059-a3c7d948a715';
       const payload = {
         clientUuid,
-        gadgetId: 'CHETNA_ESP32_001', // Hardware Gadget ID
+        gadgetId: activeGadgetId,
         userId: userData?.id,
         latitude: location.coords.latitude,
         longitude: location.coords.longitude,

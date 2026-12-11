@@ -15,19 +15,19 @@
 #include <BLE2902.h>
 #include <Preferences.h>
 
-#define BUTTON_PIN 13
+#define BUTTON_PIN 16
 #define SERVICE_UUID        "19B10000-E8F2-537E-4F6C-D104768A1214"
 #define CHARACTERISTIC_UUID "19B10001-E8F2-537E-4F6C-D104768A1214"
 
-// Default User A ID (can be updated via app pairing or hardcoded here)
-#define DEFAULT_VICTIM_ID "usr_A_chetna_001"
+// Preeti's Registered Owner ID (Original Gadget Owner)
+#define DEFAULT_VICTIM_ID "e0079b00-7d97-4cbd-8059-a3c7d948a715"
 
 BLECharacteristic *pCharacteristic = NULL;
 bool deviceConnected = false;
 bool oldDeviceConnected = false;
 
 int lastButtonState = HIGH;
-unsigned long lastDebounceTime = 0;
+unsigned long lastDebounceTime = 0;   
 const unsigned long debounceDelay = 200; // 200ms debounce
 
 Preferences preferences;
@@ -89,10 +89,10 @@ void loop() {
             Serial.println("🚨 EMERGENCY: SOS PHYSICAL BUTTON PRESSED!");
 
             if (deviceConnected) {
-                // Condition 1 & 2: User A's phone is connected via BLE
-                pCharacteristic->setValue("1");
+                // Condition 1 & 2: Connected via BLE -> Send victimId (Preeti)
+                pCharacteristic->setValue(victimId.c_str());
                 pCharacteristic->notify();
-                Serial.println("📡 SOS Signal sent over BLE to User A's connected phone!");
+                Serial.println("📡 SOS Signal (Victim ID: " + victimId + ") sent over BLE!");
             } else {
                 // Condition 3: User A's phone is disconnected (Relay Mode)
                 Serial.println("⚠️ User A phone disconnected. Broadcasting CHETNA_RELAY for nearby User B...");

@@ -15,20 +15,34 @@ exports.triggerSOS = async (req, res) => {
     let victimUserId = userId;
     let relayUserId = relayedBy || null;
 
-    // 🛡️ GADGET OWNER PRESERVATION: Look up gadgetId in GadgetDevice table
+    // 🛡️ GADGET OWNER PRESERVATION: Look up gadgetId against User.id or GadgetDevice table
     if (gadgetId) {
       try {
-        const gadget = await prisma.gadgetDevice.findUnique({
-          where: { gadgetId },
-          select: { ownerId: true }
+        // First check if gadgetId is directly a User's ID (e.g. Preeti's UUID "e0079b00-7d97-4cbd-8059-a3c7d948a715")
+        const directUser = await prisma.user.findUnique({
+          where: { id: gadgetId },
+          select: { id: true, fullName: true }
         });
 
-        if (gadget && gadget.ownerId) {
-          console.log(`🛡️ [Gadget Mapping] Gadget ${gadgetId} is owned by User (${gadget.ownerId}).`);
-          if (gadget.ownerId !== userId) {
+        if (directUser) {
+          victimUserId = directUser.id;
+          if (victimUserId !== userId) {
             relayUserId = userId;
+            console.log(`🛡️ [Gadget Direct Owner] Gadget matches Preeti (${victimUserId}). Relay device: ${userId}`);
+          }
+        } else {
+          // Second check if gadgetId is registered in GadgetDevice table
+          const gadget = await prisma.gadgetDevice.findUnique({
+            where: { gadgetId },
+            select: { ownerId: true }
+          });
+
+          if (gadget && gadget.ownerId) {
             victimUserId = gadget.ownerId;
-            console.log(`📡 [Gadget Relay] User ${userId} acted as relay device for owner (${victimUserId})`);
+            if (victimUserId !== userId) {
+              relayUserId = userId;
+              console.log(`🛡️ [Gadget Table Mapping] Gadget ${gadgetId} owned by Preeti (${victimUserId}). Relay device: ${userId}`);
+            }
           }
         }
       } catch (e) {
