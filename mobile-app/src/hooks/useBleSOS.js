@@ -33,6 +33,7 @@ export function useBleSOS(navigation, userData) {
       const clientUuid = generateClientUuid();
       const payload = {
         clientUuid,
+        gadgetId: 'CHETNA_ESP32_001', // Hardware Gadget ID
         userId: userData?.id,
         latitude: location.coords.latitude,
         longitude: location.coords.longitude,
@@ -59,12 +60,23 @@ export function useBleSOS(navigation, userData) {
       }
 
       if (response.data?.success && navigation) {
-        Speech.speak('Emergency SOS activated via Physical Button', { language: 'en-US' });
-        navigation.navigate('SOSTracking', {
-          alertId: response.data.alertId,
-          evidenceToken: response.data.evidenceToken,
-          evidenceUrl: response.data.evidenceUrl
-        });
+        if (response.data.isRelay) {
+          // Helper/Relay Phone (Urmila or Secret Cop) — Show helper confirmation
+          const victim = response.data.victimName || 'Victim';
+          Speech.speak(`Relayed emergency SOS for ${victim}`, { language: 'en-US' });
+          Alert.alert(
+            "✅ RELAY SUCCESSFUL",
+            `Your phone successfully relayed the emergency SOS for ${victim} to Railway cloud. Rescuers and parents have been notified!`
+          );
+        } else {
+          // Real Owner Phone (Preeti) — Launch Victim Tracking Screen
+          Speech.speak('Emergency SOS activated via Physical Button', { language: 'en-US' });
+          navigation.navigate('SOSTracking', {
+            alertId: response.data.alertId,
+            evidenceToken: response.data.evidenceToken,
+            evidenceUrl: response.data.evidenceUrl
+          });
+        }
       }
     } catch (err) {
       console.error('[useBleSOS] SOS Trigger Error:', err);
