@@ -72,7 +72,7 @@ export const sendOfflineCellularSms = async (latitude, longitude, victimName = '
       await requestSmsPermission();
     }
 
-    let contactPhones = ['8975374521', '8669367717'];
+    let contactPhones = ['8975347452', '8669367717'];
 
     // 1. Read emergency contacts from local storage
     try {
