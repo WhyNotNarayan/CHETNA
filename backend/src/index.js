@@ -48,6 +48,7 @@ const newsRoutes = require('./routes/news');
 const evidenceRoutes = require('./routes/evidence');
 const guardianRoutes = require('./routes/guardian');
 const copLinkRoutes = require('./routes/copLinks');
+const gadgetRoutes = require('./routes/gadgets');
 
 // Use Routes
 app.use('/api/auth', authRoutes);
@@ -58,6 +59,7 @@ app.use('/api/news', newsRoutes);
 app.use('/evidence', evidenceRoutes);
 app.use('/api/guardian', guardianRoutes);
 app.use('/api/cop-links', copLinkRoutes);
+app.use('/api/gadgets', gadgetRoutes);
 
 // Start Guardian Timer cron job
 const { startGuardianCron } = require('./services/guardianCron');
