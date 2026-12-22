@@ -28,10 +28,9 @@
     "jsonwebtoken": "^9.0.3",
     "node-cron": "^4.2.1",
     "pg": "^8.20.0",
+    "prisma": "^6.2.1",
     "socket.io": "^4.8.1",
     "twilio": "^6.0.0"
   },
-  "devDependencies": {
-    "prisma": "^6.2.1"
-  }
+  "devDependencies": {}
 }
