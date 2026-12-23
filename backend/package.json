@@ -4,8 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "start": "node_modules/.bin/prisma db push --schema prisma/schema.prisma && node src/index.js",
-    "build": "node_modules/.bin/prisma generate --schema prisma/schema.prisma",
+    "start": "npx prisma db push --schema prisma/schema.prisma && node src/index.js",
+    "build": "npx prisma generate --schema prisma/schema.prisma",
     "dev": "npm run db:generate:sqlite && node src/index.js",
     "db:generate:sqlite": "prisma generate --schema prisma/schema.sqlite.prisma",
     "test": "node test_alert.js"
@@ -14,10 +14,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@libsql/client": "^0.17.3",
-    "@prisma/adapter-libsql": "^7.8.0",
-    "@prisma/adapter-pg": "^7.8.0",
-    "@prisma/client": "^6.2.1",
+    "@prisma/client": "6.2.1",
     "axios": "^1.15.2",
     "bcryptjs": "^3.0.3",
     "cheerio": "^1.2.0",
@@ -28,7 +25,7 @@
     "jsonwebtoken": "^9.0.3",
     "node-cron": "^4.2.1",
     "pg": "^8.20.0",
-    "prisma": "^6.2.1",
+    "prisma": "6.2.1",
     "socket.io": "^4.8.1",
     "twilio": "^6.0.0"
   },
