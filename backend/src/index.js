@@ -1,10 +1,6 @@
-require('dotenv').config();
 const PORT = process.env.PORT || 5000;
+require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
-const prisma = require('./lib/prisma');
-const path = require('path');
-const app = express();
 
 // CORS: allow the mobile app (no Origin header) + local dev tools.
 // Restrictive list blocks browser-based cross-site abuse while keeping the app working.
