@@ -24,7 +24,7 @@ CHETNA is a smart safety application designed to protect and empower users using
 2. `npm install`
 3. Keep the local `.env` configured with `DATABASE_URL="file:./dev.db"` and a local `JWT_SECRET`.
 4. Run `npm run dev` to generate the SQLite Prisma client and start the local API.
-5. For PostgreSQL deployment, use `prisma/schema.prisma`, set a PostgreSQL `DATABASE_URL`, and run `npm start`.
+5. For deployment, set `DATABASE_URL` for the intended database and run `npm run build` followed by `npm start`. The build generates both Prisma clients; startup does not push schema changes to the database. For production schema changes, back up the database and apply a reviewed migration rather than running `prisma db push`.
 
 ### Mobile App Setup
 1. `cd mobile-app`

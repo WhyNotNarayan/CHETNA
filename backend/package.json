@@ -4,8 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "start": "npx prisma db push --schema prisma/schema.prisma && node src/index.js",
-    "build": "npx prisma generate --schema prisma/schema.prisma",
+    "start": "node src/index.js",
+    "build": "prisma generate --schema prisma/schema.prisma && prisma generate --schema prisma/schema.sqlite.prisma",
     "dev": "npm run db:generate:sqlite && node src/index.js",
     "db:generate:sqlite": "prisma generate --schema prisma/schema.sqlite.prisma",
     "test": "node test_alert.js"
@@ -28,6 +28,5 @@
     "prisma": "6.2.1",
     "socket.io": "^4.8.1",
     "twilio": "^6.0.0"
-  },
-  "devDependencies": {}
+  }
 }
