@@ -4,8 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "start": "npx prisma db push --schema prisma/schema.prisma && node src/index.js",
-    "build": "npx prisma generate --schema prisma/schema.prisma",
+    "start": "node_modules/.bin/prisma db push --schema prisma/schema.prisma && node src/index.js",
+    "build": "node_modules/.bin/prisma generate --schema prisma/schema.prisma",
     "dev": "npm run db:generate:sqlite && node src/index.js",
     "db:generate:sqlite": "prisma generate --schema prisma/schema.sqlite.prisma",
     "test": "node test_alert.js"
