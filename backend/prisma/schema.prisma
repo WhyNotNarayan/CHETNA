@@ -17,6 +17,8 @@ enum Role {
 enum AlertStatus {
   ACTIVE
   RESOLVED
+
+  
 }
 
 model User {
